@@ -1,0 +1,218 @@
+# Progress
+
+## 2026-09-15 — claude (with Vishrut)
+
+Set up Factor Ledger. Nothing is built: PLAN.md is drafted and has not yet been argued or frozen.
+
+- Private repo `agentwolf27/factor-ledger`, `main` and `dev`, `dev` the default branch for PRs.
+- README, `.gitignore` (raw spreadsheets under `data/raw/` and any credentials are ignored), PLAN.md.
+- Databricks CLI installed through Homebrew after trusting `databricks/tap`, on Vishrut's say-so —
+  Homebrew 7 refuses untrusted taps outright.
+- Four source spreadsheets downloaded into `data/raw/` with his permission. Sizes match what each
+  server advertised before download. They are not committed.
+- The DESNZ 2026 revised flat file's checksum matches the one CarbonWise recorded for the same file
+  on 2026-09-09 — two independent downloads a week apart agree.
+- Read from Databricks docs (pages updated 2026-09-11) and carried into PLAN.md's constraints:
+  Free Edition is serverless-only with one active pipeline per type and at most 5 concurrent job
+  tasks; the pipelines API is `from pyspark import pipelines as dp` with AUTO CDC for SCD Type 2;
+  Asset Bundles were renamed Declarative Automation Bundles on 2026-03-16 with the same
+  `databricks bundle` commands; Excel file support has been on by default for all workspaces since
+  2026-07-07 (July 2026 release notes). An earlier draft of this entry said "GA on Runtime 17.1";
+  the skeptic's round found the Excel docs page does not say that, and the release note does not
+  either, so it is withdrawn. Neither page says whether Excel reading works on serverless — hence
+  PLAN.md's first outcome.
+- Not yet done: the CLI is not logged in to a workspace (needs the workspace URL); EPA's licence
+  terms are not yet recorded.
+
+Evidence: `databricks --version` — `Databricks CLI v1.16.1`.
+Evidence: `gh repo view agentwolf27/factor-ledger` — `default=dev visibility=PRIVATE`.
+Evidence: downloads, size checked against the server's `content-length`, then `shasum -a 256`:
+
+| file | source | bytes | sha256 |
+|---|---|---|---|
+| `desnz/2025/ghg-conversion-factors-2025-flat-format.xlsx` | assets.publishing.service.gov.uk | 505634 | `8bfdb45b81ec4a88e3bdf4584637330f62e6bd09ce1940e654c5d7b7f736de94` |
+| `desnz/2026/ghg-conversion-factors-2026-flat-format-revised.xlsx` | assets.publishing.service.gov.uk | 515426 | `a9a455ab396dae226d510c7be6233748416d490c41a5d20f3dc7a0c45feecd5e` |
+| `epa/2024/ghg-emission-factors-hub-2024.xlsx` | www.epa.gov | 220450 | `e9eb5b3bf8ee6aae1153444f2d915b72d8c7b408c80269b4434a0422e33299c0` |
+| `epa/2025/ghg-emission-factors-hub-2025.xlsx` | www.epa.gov | 1014275 | `43afb91d79b2ae765b3a447549d9e1021a144a407cec5eb804be9fcf69a668a7` |
+
+Evidence: `git status --short --untracked-files=all` — no `data/raw` entries.
+
+## 2026-09-15 — claude (with Vishrut), the plan argued and frozen
+
+PLAN.md was argued before anything was built, four seats in sequence through the file — data
+engineer, learner, skeptic, tester — for four rounds, with a convener revision after each. The
+rounds stay in PLAN.md under the plan; they are the record of why it reads as it does.
+
+What the argument caught, before it cost anything:
+- A missing quantity would have been stored as 0 — the CarbonWise bug again, this time in the
+  checker: known-bad cases must now include a null turned into 0 and into `''`.
+- `float('1_100_1000_15_1')` is `11001000151.0`, so a bronze check that decided "is this a number?"
+  by parsing text would have passed every one of the 8,740 DESNZ IDs. The type comes from the cell.
+- A proposed live test would have put an edited copy's cells into bronze permanently: Auto Loader
+  processes a file exactly once and removes nothing when the file is deleted. It is out of scope.
+- Three outcomes could have been ticked by writing a line in DECISIONS.md; the hatches are gone.
+- An outcome that was true on day 11 and false forever after (job-ui, once the bundle adopts the
+  job) would have read as a permanent regression in Pulse. It is plain words, captured once.
+
+Round 4 still produced new objections from all four seats, so by the skill's rule the plan was too
+big to agree on. Vishrut chose the split the data engineer, skeptic and tester argued for: part one
+is sources through expectations; part two (SCD Type 2, what changed, the job, the bundle) is argued
+once `silver-provenance` is ticked. `PLAN FROZEN: 2026-09-15 … Signed Vishrut ("do half").`
+
+Figures the plan now asserts were each read from the files twice, by different seats, and the
+convener re-checked three of them: 76,124 and 76,130 non-empty cells; 8,740 factors per release;
+2,890 IDs changed (2,884 revised, 6 filled) against 5,850 unchanged; 9,607 blank description cells
+per file; 60 description cells per file carrying edge whitespace; `Year:` labels at 2025 C5/A21 and
+2026 D5/B18 with the integer year beside them.
+
+Evidence: `awk` over PLAN.md's "Done looks like" — 8 outcomes with a command, 1 in plain words.
+Evidence: `grep -c '^### ' PLAN.md` — 20 critique and convener sections preserved under the plan.
+Evidence: convener re-checks, openpyxl read-only — 9,607 blank description cells per file
+(Level 3: 3, Level 4: 8,306, Column Text: 1,298), 0 empty strings; 60 padded cells per file;
+`float('1_100_1000_15_1')` = 11001000151.0.
+Evidence: `databricks pipelines start-update --help` (CLI v1.16.1) — `--full-refresh` and
+`--validate-only` only, no `--refresh-selection`, which removed that route from the plan.
+
+## 2026-09-15 — claude (with Vishrut), day 1: the workspace exists
+
+Vishrut gave the workspace URL and approved the browser login. The CLI holds an OAuth profile,
+`factor-ledger`; the token is in his keychain and never passed through this session.
+
+D1 is now taken, not proposed: the workspace has exactly one managed catalog, `workspace`, so the
+paths are `workspace.factor_ledger` and `/Volumes/workspace/factor_ledger/raw/`. The `dbacademy`
+catalog belongs to the Academy course, and `system` exists — worth remembering when part two looks
+at lineage, which PLAN.md lists as unconfirmed on Free Edition.
+
+Created, and nothing more: the schema, the volume, and the first upload — the 2025 file alone, one
+manifest row, as Constraints require. No pipeline, no notebook, no table yet: the first Delta table
+is Vishrut's to build, since that is the course's own lesson.
+
+D2 (cell state values `number` and `blank`) stays proposed until he confirms it.
+
+Evidence: `databricks current-user me` — (his account).
+Evidence: `databricks catalogs list` — `workspace` (MANAGED_CATALOG), `system`, `samples`,
+`dbacademy`.
+Evidence: `databricks schemas create factor_ledger workspace` — `workspace.factor_ledger`,
+owner (his account); `databricks volumes create workspace factor_ledger raw MANAGED`
+— `workspace.factor_ledger.raw`, MANAGED.
+Evidence: `databricks fs cp` then `databricks fs ls --long` — the volume holds
+`ghg-conversion-factors-2025-flat-format.xlsx` at 505634 bytes, the same byte count as the local
+file whose sha256 `8bfdb45b…de94` is recorded in `data/manifest.csv`.
+
+## 2026-09-15 — claude (with Vishrut), days 1–2: the checker, and three outcomes earned
+
+Vishrut confirmed D2 (`number` / `blank`) and asked me to write the checker. The 2026 file was
+uploaded as the second manifest row, so the volume now holds both.
+
+Written: `src/checks/compare.py` (one comparison, where a blank is never 0 and never ''),
+`src/checks/oracle.py` (the spreadsheets read independently — cell types, derived row range,
+release integers from the workbook's own `Year:` and `Version:` labels), `scripts/verify.py`
+(`sources` and `first-table`, a dispatch table, and printed numbers on both sides), and the tests:
+`tests/unit/test_parse.py`, `tests/verify/test_known_bad.py`, and the `no_skip` plugin that fails a
+run when anything is skipped or xfailed.
+
+Three bugs, all found by running rather than reading:
+- `databricks fs ls` needs the `dbfs:` scheme; DECISIONS.md names the logical path. The checker
+  now converts, so the decision stays readable and the CLI stays happy.
+- The listing's JSON has `name` / `is_directory` / `size`, not `path` / `is_dir` / `file_size`.
+  The walk had guessed. It now tracks its own relative prefix and fails loudly on an entry with no
+  name, so a change in the CLI's output cannot silently turn a subfolder into an ignored one.
+- My first tick script keyed a dict by exit code. All three were `0`, so two entries collapsed and
+  only one outcome got ticked — a script that quietly did a third of its job. Caught because the
+  printed tick list was shorter than the list of checks that had passed.
+
+Ticked, each because its command exited 0: sources, the known-bad harness, the parsing tests, and
+the held-EPA ignore. Four of part one's nine. Still open: the first table (Vishrut's, in a
+notebook), the Excel-read route, bronze, silver and expectations.
+
+Evidence: `python scripts/verify.py sources` — exit 0, `volume files: expected 2 rows, actual 2;
+missing 0, extra 0, differing 0`. It hashes the volume's copies by downloading them, not by
+trusting the listing.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py` —
+exit 0, 17 passed. Among them: a null turned into 0 and into '' must fail every comparison, and
+`float('1_100_1000_15_1')` (11001000151.0) must not compare equal to the text ID.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/unit/test_parse.py::…` — exit
+0, 4 passed.
+
+## 2026-09-15 — claude (with Vishrut), the Excel spike, and a read that reported success on the wrong sheet
+
+Vishrut's first notebook cell failed to parse — it held Python in a SQL cell. The Databricks
+assistant fixed the language, then, when `dataAddress` kept erroring, replaced it with
+`.option("sheetName", …)` and reported: *"successfully loads 27 rows with 4 columns from the
+'Factors by Category' sheet."*
+
+It had read `Front page`. He exported the result and the CSV is four columns wide, twenty-seven
+rows long, and says `Front page` in cell A2. `Front page` is A1:AU27 — the 27 is its row count.
+`sheetName` is not an option this reader has; the DataFrame reader dropped it without a word and
+fell back to the workbook's first sheet. No error, no warning, a row count, and a claim.
+
+This is the project's own subject arriving on day 2: a number that is wrong while everything
+reports fine. It is also why PLAN.md's first-table outcome is a command that compares 8,740 rows
+against openpyxl rather than a person reading a row count off a screen — that check would have
+failed this read on its first line.
+
+The spike then settled the read route, run against the file already in the volume rather than a
+local copy. D3 records the rules, which are not the library's documented syntax: `dataAddress`
+needs a **full** range (`Factors by Category!A6:J8748`), the sheet name **unquoted**; an
+open-ended address is silently re-read as a sheet name; an overshooting range is padded with null
+rows rather than clamped, so `ID IS NOT NULL` is what picks out the factors. D3 proposes
+`read_files` over the DataFrame reader for exactly the reason above: it refuses an unknown option
+by name instead of ignoring it. D3 also records what the spike did **not** settle — bronze keys
+cells by (sheet, absolute row, column letter) across both sheets, which no rectangular read can
+produce.
+
+Nothing was created: no table, no notebook run by me. The first table stays Vishrut's to build.
+
+Evidence: `read_files(…, format => 'excel', dataAddress => "Factors by Category!A6:J8748",
+headerRows => '1')` on the serverless warehouse — `count(*)` 8742, `count(ID)` 8740; first row
+`1_100_1000_15_1 … 3033.38067`; the two ID-less rows are one blank and one carrying `END` in
+`Scope`. The same read of the 2026 file: 8,740 with an ID.
+Evidence: `dataAddress => "'Factors by Category'!A6"` —
+`EXCEL_INVALID_READ_OPTION_VALUE.EXCEL_DATA_ADDRESS_SHEET_NOT_FOUND`, quoting the whole string as
+a sheet name. `dataAddress => "Factors by Category"` (bare) — 8748 rows, the entire sheet.
+`dataAddress => "Factors by Category!A6:J1000000"` — 999,994 rows, of which 8,740 have an ID.
+Evidence: an invented option through `read_files` — `ROUTINE_PARAMETER_NOT_FOUND … does not
+support the parameter`. Through `spark.read.format("excel").option(…)` — accepted in silence,
+which is what produced the Front page read.
+Evidence: `read_files(…, operation => 'listSheets')` — `0 Front page`, `1 Factors by Category`.
+Evidence: openpyxl on the local 2025 file — `Front page` A1:AU27, `Factors by Category` A1:J8748,
+header row at 6 (`ID`, `Scope`, `Level 1`–`Level 4`, `Column Text`, `UOM`, `GHG/Unit`,
+`GHG Conversion Factor 2025`).
+
+## 2026-09-15 — Vishrut (checker by claude), day 2: the first table, and Delta's column-name rule
+
+Vishrut built `workspace.factor_ledger.first_table` in a notebook, in SQL, from the volume's 2025
+file. `first-table` is ticked — the fifth of part one's nine.
+
+Delta refused the create: `DELTA_INVALID_CHARACTERS_IN_COLUMN_NAMES`, on six headers with spaces.
+The error offers column mapping, a table property that keeps the spaces and raises the reader and
+writer protocol versions. We renamed at the read instead — `Level 1` → `level_1`,
+`GHG Conversion Factor 2025` → `ghg_conversion_factor_2025`. A protocol feature turned on to dodge
+a naming problem is a permanent change made for a temporary reason, and silver needs clean names
+anyway. The year survives in the column name.
+
+`scripts/verify.py` had assumed the verbatim headers, so it was widened, not loosened: the key and
+value columns are matched ignoring case, spaces and underscores, and it now **fails** where it
+previously took the first candidate silently — two columns matching is an error, not a choice.
+Three things it was missing, all added while there: duplicate keys (a dict build was quietly
+collapsing them), the row count changing across the UPDATE, and an O(n²) scan of 8,740 × 8,740
+rows that is now a dict lookup.
+
+What the check actually proves: every one of the 8,740 rows at the version before the UPDATE
+equals what openpyxl reads from the spreadsheet on this machine — two independent readers, one
+through Databricks' Excel reader and one through openpyxl, agreeing cell for cell — and that the
+UPDATE moved exactly one row. The read that reported success on `Front page` earlier the same day
+would have failed this on its first line.
+
+Evidence: `python scripts/verify.py first-table` — exit 0. `UPDATE at version 1`; `key column
+`id`, value column `ghg_conversion_factor_2025``; `expected 8740 rows, actual 8740; missing 0,
+extra 0, differing 0`; `rows changed by the UPDATE: 1`.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py` —
+exit 0, 17 passed, re-run after the checker was widened.
+Evidence: Vishrut's notebook — `SELECT count(*)` 8740; `DESCRIBE HISTORY` version 0
+`CREATE OR REPLACE TABLE AS SELECT`, version 1 `UPDATE`.
+
+Not ticked, and worth being clear about: the Excel-read outcome. D3 settles the route for the
+factor table and says so with evidence, but that outcome asks for the route to **cell rows**, and
+bronze's key — sheet, absolute row, column letter, across both sheets — is exactly what a
+rectangular read cannot give. D3 stays `proposed` until that half is decided.
