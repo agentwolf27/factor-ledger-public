@@ -14,8 +14,12 @@ comparison where a blank is never 0 and never `''` (`src/checks/compare.py`), an
 `scripts/verify.py` with two checks, `sources` (the volume holds exactly the files in
 `data/manifest.csv`, by checksum) and `first-table` (a first Delta table, built by hand in a
 Databricks notebook, matches the 2025 spreadsheet row for row), plus unit tests and a known-bad
-harness. The bronze, silver and gold pipeline, the release history and the "what changed" view
-are not built yet.
+harness. Bronze has code but no run yet: `src/bronze/melt.py` and `scripts/melt_cells.py` turn
+each workbook into one row per non-empty cell (file, sha256, sheet, row, column letter, typed
+value), checked against the oracle on generated workbooks; `src/pipelines/bronze.py` and
+`scripts/verify.py bronze-counts` have not run against the real files or a workspace (see
+DECISIONS.md D3 and D4). Silver, gold, the release history and the "what changed" view are not
+built yet.
 
 ## Sources
 

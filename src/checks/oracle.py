@@ -87,6 +87,7 @@ class ManifestRow:
     retrieved: str
     sha256: str
     bytes: int
+    derived_from: str = ""      # a cells CSV names the sha256 of the workbook it was melted from
 
     @property
     def name(self) -> str:
@@ -102,6 +103,7 @@ def load_manifest(root: Path, manifest_path: str = "data/manifest.csv") -> list[
         ManifestRow(
             path=r["path"], publisher=r["publisher"], release=int(r["release"]), url=r["url"],
             licence=r["licence"], retrieved=r["retrieved"], sha256=r["sha256"], bytes=int(r["bytes"]),
+            derived_from=(r.get("derived_from") or "").strip(),
         )
         for r in rows
     ]

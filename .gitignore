@@ -9,6 +9,9 @@ __pycache__/
 
 # source spreadsheets — provenance is recorded in data/manifest.csv, the files are not committed
 data/raw/
+# cells CSVs melted from them by scripts/melt_cells.py — generated source data, recorded in the
+# manifest by sha256, never committed
+data/cells/
 # EPA files, held out of data/raw/ until the EPA plan is frozen, so they cannot reach the volume
 data/held/
 

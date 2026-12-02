@@ -216,3 +216,74 @@ Not ticked, and worth being clear about: the Excel-read outcome. D3 settles the 
 factor table and says so with evidence, but that outcome asks for the route to **cell rows**, and
 bronze's key — sheet, absolute row, column letter, across both sheets — is exactly what a
 rectangular read cannot give. D3 stays `proposed` until that half is decided.
+
+## 2026-12-02 — claude, bronze cell ingestion: the melt and its check, not yet run on the real files
+
+Bronze's route is decided (D3) and its table contract is proposed (D4). The code for both sides
+exists. **No outcome is ticked**: nothing in this entry ran against the real workbooks or a workspace.
+
+This session ran in a cloud container. It had no `data/raw/` (the files are not in git), no
+Databricks CLI, no `pyspark`, and gov.uk was blocked by the network proxy, so the real workbooks
+could not be fetched to check the 76,124 and 76,130 figures. Everything below was checked against
+workbooks generated during the tests.
+
+Written:
+- `src/bronze/melt.py`: pipeline code that turns every non-empty cell of every sheet into a row
+  (source file, sha256 of the bytes parsed, sheet, 1-based row, column letter, value type, value
+  as text). It imports nothing from `src.checks`.
+- `scripts/melt_cells.py`: runs the melt over the manifest's workbooks into `data/cells/`
+  (git-ignored), prints the manifest row each CSV needs, and fails if a regenerated CSV no longer
+  matches the sha256 the manifest records.
+- `src/pipelines/bronze.py`: Auto Loader over `*.cells.csv` in the volume, with an explicit
+  schema (text except `cell_row`) and `FAILFAST`. **Never run**, and not even imported here, because `pyspark`
+  is absent.
+- `scripts/verify.py bronze-counts`: the outcome's check, written but **never run**. It compares
+  bronze, read back through the warehouse one workbook at a time, against the oracle's cells. It
+  decodes values with its own decoder and compares the type tags as a second keyed set, because a
+  datetime stored under `text` reads back as the same string. It fails on duplicate cells, a
+  sha256 that belongs to no DESNZ workbook, a null value, or a number written as anything but a
+  decimal (`float()` accepts `1_100_1000_15_1`). `sql()` now follows result chunks and fails on a
+  truncated or short read; reading only the first chunk of a result of about 76,000 rows would have looked
+  like missing cells. `first-table` reads through the same `sql()`, so it should be re-run too.
+- `sources`: manifest rows for cells CSVs (`derived_from`), checked offline by
+  `validate_manifest`, which now also refuses two rows with the same file name (the volume is flat,
+  so the comparison was keyed by name and two such rows collapsed silently). The manifest gained
+  an empty `derived_from` column. **`sources` was not re-run after this change**; its tick rests
+  on the 2026-09-15 run and needs a re-run on Vishrut's machine.
+
+Two bugs, both found by running:
+- openpyxl's read-only mode stops at the sheet's stored `<dimension>`. A workbook whose tag claimed
+  `A1:B2` returned 2 of its 7 cells, with no error. The melt now calls `reset_dimensions()`, and
+  `test_a_wrong_dimension_tag_does_not_lose_cells` builds exactly that file.
+- The first ordering test passed even with columns sorted as strings, which puts `AB` before `C`,
+  because no row in the generated workbook held both. A mutation run caught this. The workbook now
+  has `Notes!C300` and `Notes!AB300`.
+
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip` — exit 0, 89 passed.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py` —
+exit 0, 24 passed. That is the earlier 17 plus `bronze-counts`'s seven, which come from the
+dispatch table: unaltered, altered value, missing row, extra row, null→0, null→''.
+Evidence: the four named parsing tests — exit 0, 4 passed.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/bronze tests/verify/test_bronze_counts.py`
+— exit 0, 61 passed. The expected side comes from the oracle, from what the test workbook's
+builder wrote, or from `hashlib`, never from the melt.
+Evidence: mutation run over `src/bronze/melt.py`, with the original restored after each. All 9
+mutants were caught: no `reset_dimensions()`, a 0 dropped as blank, text stripped, a datetime via
+`str()`, a number tagged `text`, floats at six significant figures, `Front page` skipped, a
+sha256 of the wrong bytes, and columns sorted as strings (caught once the test above was fixed).
+Evidence: `python scripts/melt_cells.py` on a generated workbook and manifest — exit 0, 74 cells
+across three sheets. On the real manifest — exit 1, `…2025-flat-format.xlsx does not exist`.
+Evidence: `python scripts/verify.py bronze-counts` here — exit 1, `FileNotFoundError` on the 2025
+workbook. It fails; it does not pass on nothing.
+
+Still to do, on Vishrut's machine and workspace, in this order:
+1. Confirm D4, or rename it, before any pipeline exists.
+2. `python scripts/melt_cells.py`. Check that its per-file totals are 76,124 and 76,130, the
+   figures PLAN.md records from openpyxl. If they are not, stop.
+3. Add each printed manifest row, one at a time. Upload that CSV to the volume, then run
+   `python scripts/verify.py sources`.
+4. Create the one pipeline from `src/pipelines/bronze.py`, triggered with no schedule, and run it
+   twice.
+5. `python scripts/verify.py bronze-counts`. Only its exit 0 ticks the bronze outcome. The
+   route outcome ("chosen and recorded") stays unticked until the Auto Loader half has read a CSV
+   on Free Edition.
