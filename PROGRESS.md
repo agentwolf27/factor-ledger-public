@@ -295,3 +295,22 @@ The check will start failing again about 365 days after the UPDATE, in September
 
 Evidence: `python scripts/verify.py first-table`: exit 0, `UPDATE at version 1`; `expected 8740 rows,
 actual 8740; missing 0, extra 0, differing 0`; `rows changed by the UPDATE: 1`.
+
+## 2026-12-02 — claude (with Vishrut), part one's last three outcomes pass
+
+Vishrut asked for the commit and two updates. The code is committed as `fd297a2` on
+`feat/bronze-silver-expectations`, not pushed. `ledger.py`, `parsing.py` and the fixture were
+uploaded from that commit and read back byte for byte the same. `bronze-counts`,
+`silver-provenance` and `expectations` are ticked, so PLAN.md is at 9 of 9. Bronze had no duplicates after three
+updates in all. D3 is still `proposed`, and part two is not argued.
+
+Evidence: `python scripts/verify.py sources`: exit 0, before the updates.
+Evidence: updates `1b641c83-0916-4cb8-8df8-3b4981890773` and `e8a65e36-d19d-48b5-a48b-320b9c2fbee4`:
+COMPLETED.
+Evidence: `python scripts/verify.py bronze-counts`: exit 0, `2 completed since the last code commit, 2
+needed`; `expected 76124 rows, actual 76124`; `expected 76130 rows, actual 76130`; missing 0, extra
+0, differing 0.
+Evidence: `python scripts/verify.py silver-provenance`: exit 0, `factors: expected 8740, actual 8740`
+and `expected 131100 rows, actual 131100` for each release; missing 0, extra 0, differing 0.
+Evidence: `python scripts/verify.py expectations`: exit 0, `10 rows, 3 seeded bad`; `expected 27 rows,
+actual 27; missing 0, extra 0, differing 0`.
