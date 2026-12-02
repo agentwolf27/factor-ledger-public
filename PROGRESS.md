@@ -216,3 +216,82 @@ Not ticked, and worth being clear about: the Excel-read outcome. D3 settles the 
 factor table and says so with evidence, but that outcome asks for the route to **cell rows**, and
 bronze's key — sheet, absolute row, column letter, across both sheets — is exactly what a
 rectangular read cannot give. D3 stays `proposed` until that half is decided.
+
+## 2026-12-02 — claude (with Vishrut), bronze, silver and expectations written; nothing run live
+
+Written on `feat/bronze-silver-expectations`, uncommitted at the time of this entry:
+`src/pipeline/parsing.py` (melt, parse, rules, no Spark), `src/pipeline/ledger.py` (the Spark code),
+the 10-row fixture, `pipeline.json`, and `bronze-counts`, `silver-provenance` and `expectations` in
+`scripts/verify.py`. TASKS.md holds the remaining phases. D4 and D5 are proposed, not taken.
+
+`sql()` had two faults bronze would have met: it read only the first chunk of a result, and it gave
+up when a warehouse took more than 50 seconds to start. It now reads every chunk, checks the row
+count, and waits. The pipeline checks also refuse uncommitted code, since an update cannot be
+tied to a commit that does not exist.
+
+No outcome was ticked. The Databricks refresh token has expired, so `sources` and `first-table`,
+ticked on 2026-09-15, could not be re-run today, and `ledger.py` has only been compiled. Its Spark
+code, the openpyxl install and the pipeline settings are unproven until the first update.
+
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline`, real files on both
+sides: bronze `expected 76124 rows, actual 76124` and `expected 76130 rows, actual 76130`; silver
+`expected 131100 rows, actual 131100` for each release (8,740 factors × 15 fields); missing 0,
+extra 0, differing 0.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py`: 38
+passed.
+Evidence: `python scripts/verify.py sources`: exit 1, `the refresh token is invalid`.
+Evidence: `python scripts/verify.py bronze-counts`: exit 1, `uncommitted code`.
+
+## 2026-12-02 — claude (with Vishrut), D4 and D5 taken
+
+Vishrut confirmed both ("Yes, both"). This corrects the entry above, which calls them proposed. D5's
+open question stands: whether openpyxl installs and runs on Free Edition is still unproven, so
+PLAN.md's route outcome stays unticked. The live run waits on the Databricks login.
+
+Evidence: `databricks current-user me -p factor-ledger`: exit 1, `the refresh token is invalid`.
+
+## 2026-12-02 — claude (with Vishrut), first live update: bronze, silver and fixture match
+
+This corrects the two entries above where they say nothing has run live. The login works, `src/pipeline` is in
+`/Workspace/Shared/factor-ledger/pipeline`, and the `factor-ledger` pipeline exists and has one
+completed update. The code it ran is still uncommitted.
+
+Evidence: `python scripts/verify.py sources`: exit 0, `expected 2 rows, actual 2; missing 0, extra
+0, differing 0`, run before the update.
+Evidence: `databricks pipelines get-update` for `35710300-9846-4724-9c75-fa05e2d73d22`: COMPLETED,
+no WARN or ERROR event.
+Evidence, comparison only, with the committed-code gate (and, for the fixture, the tracked-in-git
+gate) skipped in a throwaway call, so none of these counts as a pass: bronze `expected 76124 rows,
+actual 76124` and `expected 76130 rows, actual 76130`; silver `expected 131100 rows, actual 131100`
+for each release; fixture `expected 27 rows, actual 27`; missing 0, extra 0, differing 0 throughout.
+Evidence: `python scripts/verify.py bronze-counts`: exit 1, `uncommitted code`. Not ticked, nor are
+`silver-provenance` and `expectations`: each needs updates after the commit, bronze needs two.
+
+`first-table`, ticked on 2026-09-15, no longer passes. The first run today failed at a stopped
+warehouse; the second got through and failed on the table itself. Version 0 is older than Delta's
+168-hour deleted-file retention, so time travel to it is refused. The tick is left as it was and
+TASKS.md 1.4 holds the decision.
+Evidence: `python scripts/verify.py first-table`: exit 1,
+`DELTA_UNSUPPORTED_TIME_TRAVEL_BEYOND_DELETED_FILE_RETENTION_DURATION`.
+
+`fresh_updates` demanded that the workspace hold one pipeline. It holds another, a demo from a
+Databricks course in its own catalog, which was left alone. The check now counts pipelines that
+write to `workspace.factor_ledger` and still fails on a second one.
+Evidence: `python -m pytest -q`: 52 passed, after that change.
+
+PLAN.md's route outcome is now ticked. It names no command, only that the route is chosen and recorded
+with the spike's evidence, which D5 now holds. This corrects "stays unticked" in the previous entry
+and in D5.
+Evidence: none to run — it is read in DECISIONS.md, D5, "Confirmed 2026-12-02".
+
+## 2026-12-02 — claude (with Vishrut), first-table passes again
+
+This closes the `first-table` failure in the entry above. Vishrut agreed to try a longer retention on
+the existing table ("Yes, try it"). `delta.deletedFileRetentionDuration` and
+`delta.logRetentionDuration` on `first_table` are now `interval 365 days`. That added version 2,
+`SET TBLPROPERTIES`; versions 0 and 1 are untouched and no value changed. Before it, the history
+showed no VACUUM, and the UPDATE had removed no files (`numRemovedFiles` 0, one deletion vector).
+The check will start failing again about 365 days after the UPDATE, in September 2027.
+
+Evidence: `python scripts/verify.py first-table`: exit 0, `UPDATE at version 1`; `expected 8740 rows,
+actual 8740; missing 0, extra 0, differing 0`; `rows changed by the UPDATE: 1`.

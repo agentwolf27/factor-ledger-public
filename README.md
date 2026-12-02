@@ -8,14 +8,25 @@ tables, checks them the way a pipeline should (a missing value is null, never ze
 the file, sheet and release it came from), keeps every release as history, and answers the question
 nobody's spreadsheet can: *what changed between this year and last?*
 
-**Status: early — part one of [PLAN.md](PLAN.md) is in progress.** What exists in this repo is the
-checker: an independent reader of the source spreadsheets (`src/checks/oracle.py`), a keyed
-comparison where a blank is never 0 and never `''` (`src/checks/compare.py`), and
-`scripts/verify.py` with two checks, `sources` (the volume holds exactly the files in
-`data/manifest.csv`, by checksum) and `first-table` (a first Delta table, built by hand in a
-Databricks notebook, matches the 2025 spreadsheet row for row), plus unit tests and a known-bad
-harness. The bronze, silver and gold pipeline, the release history and the "what changed" view
-are not built yet.
+**Status: early — part one of [PLAN.md](PLAN.md) is in progress; [TASKS.md](TASKS.md) has the
+order of work.** Two parts exist. The checker is an independent reader of the source spreadsheets
+(`src/checks/oracle.py`), a keyed comparison where a blank is never 0 and never `''`
+(`src/checks/compare.py`), and `scripts/verify.py`. The pipeline (`src/pipeline/`) has bronze,
+silver, quarantine and expectations, and has run once on Databricks Free Edition: its tables match
+the checker cell for cell on both real spreadsheets. The checks that tie an update to a commit have
+not passed yet. The release history and the "what changed" view are not built.
+
+## Running the pipeline
+
+Needs the spreadsheets in `data/raw/` and a logged-in Databricks CLI. `bronze-counts` needs two
+completed updates, both after the newest code commit.
+
+```bash
+databricks workspace import-dir src/pipeline /Workspace/Shared/factor-ledger/pipeline --overwrite -p factor-ledger
+databricks pipelines create --json @src/pipeline/pipeline.json -p factor-ledger
+databricks pipelines start-update <pipeline-id> -p factor-ledger
+python scripts/verify.py bronze-counts
+```
 
 ## Sources
 

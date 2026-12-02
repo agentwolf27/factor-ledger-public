@@ -1,0 +1,12 @@
+{
+  "name": "factor-ledger",
+  "catalog": "workspace",
+  "schema": "factor_ledger",
+  "serverless": true,
+  "continuous": false,
+  "development": true,
+  "root_path": "/Workspace/Shared/factor-ledger/pipeline",
+  "libraries": [{"file": {"path": "/Workspace/Shared/factor-ledger/pipeline/ledger.py"}}],
+  "configuration": {"ledger.root": "/Workspace/Shared/factor-ledger/pipeline"},
+  "environment": {"dependencies": ["openpyxl==3.1.5"]}
+}

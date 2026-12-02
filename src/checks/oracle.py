@@ -109,6 +109,7 @@ def load_manifest(root: Path, manifest_path: str = "data/manifest.csv") -> list[
 
 @dataclass(frozen=True)
 class Factor:
+    row: int
     value: float | None
     cell_state: str
     uom: str
@@ -189,6 +190,10 @@ class Workbook:
                         out[(sheet.title, cell.row, cell.column_letter)] = cell.value
         return out
 
+    @property
+    def value_column_letter(self) -> str:
+        return openpyxl.utils.get_column_letter(self.value_column)
+
     def factors(self) -> dict:
         """Every factor row, keyed by the publisher's own ID."""
         ws, cols = self._factors_sheet, self.columns
@@ -199,6 +204,7 @@ class Workbook:
                 continue
             state, number = value_state(ws.cell(r, self.value_column).value)
             out[str(key)] = Factor(
+                row=r,
                 value=number,
                 cell_state=state,
                 uom=ws.cell(r, cols["UOM"]).value,
