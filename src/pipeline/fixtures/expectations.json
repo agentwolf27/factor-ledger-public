@@ -1,0 +1,16 @@
+{
+  "year": 2099,
+  "version": 1,
+  "rows": [
+    {"cells": ["9_1_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", 0.5], "breaks": null},
+    {"cells": ["9_2_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", 0], "breaks": null},
+    {"cells": ["9_3_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", null], "breaks": null},
+    {"cells": ["9_4_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", "0"], "breaks": "value_is_number_or_blank"},
+    {"cells": ["9_5_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, null, "kg CO2e", 1.25], "breaks": "uom_present"},
+    {"cells": ["9_6_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", 12], "breaks": null},
+    {"cells": [null, "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", 2.5], "breaks": "id_present"},
+    {"cells": ["9_8_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", 1e-07], "breaks": null},
+    {"cells": ["9_9_1_1_1", "Scope 1", "Fuels", "Test fuels", null, null, null, "kWh", "kg CO2e", -0.25], "breaks": null},
+    {"cells": ["9_10_1_1_1", "Scope 3", " padded ", "Test", null, "L4", "text", "km", "kg CO2e", 3.0], "breaks": null}
+  ]
+}

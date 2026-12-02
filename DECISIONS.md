@@ -71,3 +71,41 @@ success — see PROGRESS.md, 2026-09-15.
 
 **Open until confirmed:** whether `read_files`' `_rescued_data` column should be kept in the
 factor table or dropped at the read.
+
+## D4 — Pipeline and table names · taken · Vishrut · 2026-12-02
+
+PLAN.md requires table names here before the first pipeline run, because renaming one later means
+a full refresh. All are in `workspace.factor_ledger`, made by one pipeline named `factor-ledger`.
+
+- `bronze_cells`: every non-empty cell: `sha256`, `file`, `sheet`, `row`, `column`, `value_type`,
+  `value`. `value` is text; `value_type` is the cell's own type, never guessed from the text.
+- `silver_factors`: one row per good factor, with part two's columns.
+- `silver_quarantine`: rows that broke a rule, with `failed_rules`.
+- `fixture_parsed`, `fixture_silver`, `fixture_quarantine`: the committed 10-row fixture.
+
+Rule names: `id_present`, `value_is_number_or_blank`, `uom_present`, `ghg_unit_present`.
+
+**Alternative rejected:** separate `bronze`, `silver` and `gold` schemas. D1 already fixed one
+schema, and the prefix says the same thing.
+
+## D5 — Workbook to cell rows: openpyxl inside the pipeline · taken · Vishrut · 2026-12-02
+
+The half D3 left open. Auto Loader reads each xlsx as `binaryFile`, and a Python UDF melts it with
+openpyxl, installed through the pipeline's `environment.dependencies`. Both sheets, absolute rows
+and column letters are kept, which a rectangular `read_files` cannot do.
+
+**Alternative rejected:** melt locally and upload a CSV. It puts a derived file in the volume with
+its own manifest row, and bronze would then hold what this machine wrote, not what the publisher did.
+It stays the fallback if openpyxl will not install on Free Edition.
+
+**Consequence for D3:** silver reads bronze's cells, not `read_files`, because silver has to join
+back to the cell. Native Excel reading stays the route for the hand-made first table only.
+
+**Open until confirmed:** whether it runs on Free Edition's serverless compute. Nothing has been run
+there yet, so PLAN.md's route outcome stays unticked.
+
+**Confirmed 2026-12-02 (closes the open question above):** it runs. Pipeline
+`449059b8-fa24-4fb8-94b8-f5beaa0f8d95`, update `35710300-9846-4724-9c75-fa05e2d73d22`: COMPLETED in
+under two minutes on Free Edition serverless, with `openpyxl==3.1.5` from
+`environment.dependencies`. Bronze came out equal to the oracle on both files. The code was not yet
+committed, so this settles the route and not the `bronze-counts` outcome.
