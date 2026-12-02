@@ -347,3 +347,15 @@ exit 0, 31 passed (`cells-csv` adds 7 generated cases).
 
 Still needs the workspace: steps 3–5 of the list above (manifest rows and uploads, then
 `sources`; the pipeline, run twice; `bronze-counts`), and re-runs of `sources` and `first-table`.
+
+## 2026-12-02 — Vishrut (on his machine), re-runs after the checker changed
+
+Reported by Vishrut on this branch. Only the results came back, not the command output.
+- `python scripts/verify.py first-table` passed. Its tick holds under the chunk-reading `sql()`.
+- `python scripts/verify.py sources` passed, before any cells-CSV manifest row was added. Its
+  tick holds under `validate_manifest`.
+- `python scripts/melt_cells.py` gave totals of 76,124 and 76,130, the same as the cloud run and
+  PLAN.md.
+
+Not yet reported: whether his CSVs' sha256s equal the cloud run's (`3b2cbe78…`, `46889b9e…`), and
+`python scripts/verify.py cells-csv` on his machine.
