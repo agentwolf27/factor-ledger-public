@@ -68,6 +68,8 @@ def encode(value, data_type: str, where: str) -> tuple[str, str]:
     if isinstance(value, _dt.datetime):
         return DATETIME, value.isoformat()
     if isinstance(value, str):
+        if "\x00" in value:                           # the pipeline's CSV null marker (D4)
+            raise MeltError(f"{where}: text holds U+0000, which bronze reserves for null")
         return (ERROR if data_type == "e" else TEXT), value
     if isinstance(value, (_dt.date, _dt.time, _dt.timedelta)):
         raise MeltError(

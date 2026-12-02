@@ -19,7 +19,7 @@ import openpyxl
 import pytest
 
 from scripts import verify
-from src.bronze.melt import COLUMNS, MeltError, melt_bytes, melt_file, to_csv_bytes
+from src.bronze.melt import COLUMNS, MeltError, encode, melt_bytes, melt_file, to_csv_bytes
 from src.checks.compare import Mismatch
 from src.checks.oracle import Workbook
 from tests.bronze import synthetic
@@ -215,6 +215,14 @@ def test_a_time_only_cell_fails_rather_than_guessing(tmp_path):
     with pytest.raises(MeltError) as caught:
         melt_file(tmp_path / "time.xlsx")
     assert "C3" in str(caught.value)
+
+
+def test_text_holding_the_null_marker_fails():
+    """U+0000 is the pipeline's CSV null marker; a cell holding it would read back as null."""
+    with pytest.raises(MeltError) as caught:
+        encode("a\x00b", "s", "Sheet!A1")
+    assert "Sheet!A1" in str(caught.value)
+    assert encode("a b", "s", "Sheet!A1") == ("text", "a b")      # the control
 
 
 def test_a_missing_file_fails(tmp_path):

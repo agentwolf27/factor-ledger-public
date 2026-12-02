@@ -1,3 +1,5 @@
 path,publisher,release,url,licence,retrieved,sha256,bytes,derived_from
 data/raw/desnz/2025/ghg-conversion-factors-2025-flat-format.xlsx,DESNZ,2025010,https://assets.publishing.service.gov.uk/media/6846b6ea57f3515d9611f0dd/ghg-conversion-factors-2025-flat-format.xlsx,OGL-UK-3.0,2026-09-15,8bfdb45b81ec4a88e3bdf4584637330f62e6bd09ce1940e654c5d7b7f736de94,505634,
 data/raw/desnz/2026/ghg-conversion-factors-2026-flat-format-revised.xlsx,DESNZ,2026012,https://assets.publishing.service.gov.uk/media/6a6c9748862aaf18d9c62ac9/ghg-conversion-factors-2026-flat-format-revised.xlsx,OGL-UK-3.0,2026-09-15,a9a455ab396dae226d510c7be6233748416d490c41a5d20f3dc7a0c45feecd5e,515426,
+data/cells/ghg-conversion-factors-2025-flat-format.cells.csv,DESNZ,2025010,,OGL-UK-3.0,2026-12-02,3b2cbe789c25f1640e6ec6c16f0619c8b30d48968114fc94fb4b9178e1fbd7b5,12947105,8bfdb45b81ec4a88e3bdf4584637330f62e6bd09ce1940e654c5d7b7f736de94
+data/cells/ghg-conversion-factors-2026-flat-format-revised.cells.csv,DESNZ,2026012,,OGL-UK-3.0,2026-12-02,46889b9e3b6bfd89b014c6f66491b8418a5579eaeb031913ee7409e260146b76,13587973,a9a455ab396dae226d510c7be6233748416d490c41a5d20f3dc7a0c45feecd5e

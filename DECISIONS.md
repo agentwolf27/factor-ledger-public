@@ -105,9 +105,12 @@ checks that.
 tag. A workbook whose tag claimed `A1:B2` lost 5 of its 7 cells with no error. The melt calls
 `reset_dimensions()` on every sheet, and a test builds exactly that workbook.
 
-*What would reverse it:* `bronze-counts` failing on the real files for a reason the CSV causes,
-such as Spark reading a quoted `""` as null. The checker refuses a null value by name, so that
-case fails loudly rather than passing.
+*What would reverse it:* `bronze-counts` failing on the real files for a reason the CSV causes.
+One such reason was found and fixed before any upload. On local Spark 4.1.1 the CSV reader turns a
+quoted `""` into null, because its default `nullValue` is `""`. The pipeline now sets `nullValue`
+to U+0000, which no `.xlsx` can contain (XML 1.0 forbids it) and which the melt refuses.
+`scripts/spark_bronze_local.py synthetic` runs in CI and fails, naming the cell, when that option
+is removed.
 
 *Consequence to remember:* Auto Loader ingests each file once and never removes its rows. If the
 melt's output for a workbook ever changes (a melt fix, or an openpyxl upgrade that reads
@@ -136,6 +139,9 @@ Vishrut on 2026-12-02 ("D4 confirmed, bronze_cells is fine"), before any pipelin
   datetimes only, so those need a decision before they can be loaded.
 - **The CSV:** UTF-8, a header row, every field quoted, `"` doubled inside a field, `\n` line ends,
   ordered by sheet (workbook order), row, then column index. The same workbook gives the same bytes.
+  The pipeline reads it with `nullValue` set to U+0000, so an empty text cell stays `''`. A cell
+  holding U+0000 fails the melt (added 2026-12-02, after Vishrut's confirmation: it changes how
+  the CSV is read, not the table name or its columns).
 
 **Alternative rejected:** cell values stored only as text, with the type left for silver to infer.
 `"0"` and `0`, or `"1_100_1000_15_1"` and a number, would then differ only in how silver guesses.

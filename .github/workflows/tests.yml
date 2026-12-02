@@ -28,3 +28,24 @@ jobs:
         run: |
           tracked=$(git ls-files 'data/raw/*' 'data/held/*' 'data/cells/*' '*.xlsx')
           if [ -n "$tracked" ]; then echo "tracked source data: $tracked"; exit 1; fi
+
+  # src/pipelines/bronze.py's own bronze_cells(), run on local Spark over a generated workbook and
+  # edge-case text (empty, quotes, CR/LF, backslashes…), refreshed twice, checked against the
+  # oracle. cloudFiles is swapped for Spark's file source, so this says nothing about Auto Loader
+  # or Free Edition — only `verify.py bronze-counts` does.
+  spark-bronze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install
+        run: python -m pip install "pyspark==4.1.1" "openpyxl==3.1.5" "pytest==9.1.1"
+      - name: The pipeline's bronze read, twice, against the oracle
+        run: python scripts/spark_bronze_local.py synthetic

@@ -359,3 +359,39 @@ Reported by Vishrut on this branch. Only the results came back, not the command 
 
 Not yet reported: whether his CSVs' sha256s equal the cloud run's (`3b2cbe78…`, `46889b9e…`), and
 `python scripts/verify.py cells-csv` on his machine.
+
+## 2026-12-02 — claude, the pipeline's own code on local Spark, and an empty-string bug fixed before upload
+
+Vishrut asked for everything to be checked here. With PySpark 4.1.1 and Java 21 in a scratch
+venv (not in the repo), `scripts/spark_bronze_local.py` executes `src/pipelines/bronze.py` as
+written, apart from one swap: `cloudFiles` becomes Spark's own streaming file source with the
+same CSV options and schema, because Auto Loader exists only on Databricks. The script refreshes
+twice into a checkpointed Parquet table and compares every row with the oracle.
+
+Found: Spark's CSV reader turns a quoted `""` into **null**, because its default `nullValue` is
+`""`. No text cell in either DESNZ release is empty, so the real load would not have been
+affected. But a future release holding an empty text cell would have put a blank in bronze where
+the workbook held a value, which is the CarbonWise bug in another place. `bronze-counts` would
+have failed on it, not passed. The fix: `nullValue` is set to U+0000, which no `.xlsx` can hold,
+and the melt refuses it. Fourteen awkward text values now round-trip exactly, among them an empty
+string, a lone space, quotes, a backslash before a quote, a trailing backslash, CRLF, CR, a comma,
+tabs, `null`, `NA`, unicode and a formula-like string.
+
+What this proves, and what it does not: Spark parses the melt's CSVs into exactly the cells
+openpyxl reads, the `*.cells.csv` glob ignores the workbooks beside them in the volume, and a
+second refresh adds nothing. It says nothing about Auto Loader or Free Edition, so no outcome is
+ticked.
+
+Evidence: `python scripts/spark_bronze_local.py real`: exit 0. `refresh 1 appended 152254 rows;
+refresh 2 appended 0`; ingested only the two `.cells.csv` files; `bronze cells: expected 152254
+rows, actual 152254; missing 0, extra 0, differing 0`, and the same for the types.
+Evidence: `python scripts/spark_bronze_local.py synthetic`: exit 0. 74 workbook cells and 14 edge
+values, 0 differing.
+Evidence: the same with the `nullValue` line removed: exit 1, `key 'empty': expected '', actual
+null`.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip`: exit 0, 97 passed.
+
+Also: both cells-CSV rows are now in the manifest, ahead of their uploads. With them recorded,
+`melt_cells.py` on Vishrut's machine fails unless his CSVs are byte-identical to the ones checked
+here, so he does not have to compare hashes by eye. Until both files are uploaded, `sources`
+reports them as missing. That is expected; it is not a regression.

@@ -39,6 +39,10 @@ def bronze_cells():
         .option("quote", '"')
         .option("escape", '"')                            # the melt doubles quotes (RFC 4180)
         .option("encoding", "UTF-8")
+        # Spark's default nullValue is "", so a quoted empty text cell ("") would land as null —
+        # a blank where the workbook held a value. U+0000 cannot occur in an .xlsx (XML 1.0
+        # forbids it) and the melt refuses it, so nothing real ever matches it.
+        .option("nullValue", "\u0000")
         .option("mode", "FAILFAST")                       # a malformed line fails the update
         .schema(CELLS_SCHEMA)
         .load(VOLUME)

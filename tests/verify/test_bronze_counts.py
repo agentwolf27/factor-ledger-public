@@ -173,7 +173,10 @@ def test_a_truncated_result_fails(monkeypatch):
 def test_the_committed_manifest_still_satisfies_the_rules():
     rows = load_manifest(ROOT)
     verify.validate_manifest(rows, (ROOT / "PROGRESS.md").read_text(encoding="utf-8"))
-    assert [r.derived_from for r in rows] == ["", ""]
+    sources = [r for r in rows if not r.derived_from]
+    derived = [r for r in rows if r.derived_from]
+    assert len(sources) == 2
+    assert sorted(r.derived_from for r in derived) == sorted(r.sha256 for r in sources)
 
 
 def source(**changes) -> ManifestRow:
