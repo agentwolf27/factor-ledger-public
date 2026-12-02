@@ -1,0 +1,30 @@
+# The offline tests: parsing rules, the known-bad harness, and the bronze melt against the oracle
+# on generated workbooks. Nothing here needs data/raw/ or a workspace, and nothing here deploys —
+# the workspace checks in scripts/verify.py still run on Vishrut's machine (PLAN.md Constraints).
+# `-p tests.verify.no_skip` makes a skipped or xfailed test fail the run.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: python -m pip install "openpyxl==3.1.5" "pytest==9.1.1"
+      - name: Every offline test, none skipped
+        run: python -m pytest --runxfail -p tests.verify.no_skip -v
+      - name: No raw or generated data is tracked
+        run: |
+          tracked=$(git ls-files 'data/raw/*' 'data/held/*' 'data/cells/*' '*.xlsx')
+          if [ -n "$tracked" ]; then echo "tracked source data: $tracked"; exit 1; fi

@@ -288,3 +288,62 @@ Still to do, on Vishrut's machine and workspace, in this order:
 5. `python scripts/verify.py bronze-counts`. Only its exit 0 ticks the bronze outcome. The
    route outcome ("chosen and recorded") stays unticked until the Auto Loader half has read a CSV
    on Free Edition.
+
+## 2026-12-02 — claude, later: the melt on the real workbooks, and CI for the offline tests
+
+Vishrut asked for the testing to be done here as well. A personal cloud environment,
+`factor-ledger-public`, now allows one extra host, `assets.publishing.service.gov.uk`, and this
+session downloaded both DESNZ workbooks from the manifest's own URLs into the git-ignored
+`data/raw/`. Their sha256 and byte counts match the manifest exactly. That is the third
+independent download to agree with the recorded hashes.
+
+On the real files, every cell matches. The checker read the CSVs as data and decoded them itself,
+and the oracle read the workbooks with openpyxl in full mode. They agree on all 152,254 cells, in
+value and in type. `scripts/verify.py cells-csv` is the new offline check that does this. Run it
+before each upload: it needs `data/raw/` but no workspace. No PLAN.md outcome is ticked. The
+bronze outcome needs the table, and the route outcome needs Auto Loader to have read a CSV on Free
+Edition.
+
+What the real data showed:
+- Cell counts are 76,124 (2025) and 76,130 (2026), PLAN.md's own figures. The breakdown is
+  Front page 27 + Factors by Category 76,097 for 2025, and 27 + 76,103 for 2026.
+- Datetimes are exactly the cells PLAN.md names: 2025 `B17` (2025-06-10T00:00:00), and 2026 `C14`
+  (2026-07-10T00:00:00) and `C20` (2027-06-01T00:00:00).
+- All 8,740 IDs per file are `text`, never `number`. 176 and 178 cells are real zeros, stored as
+  `number`.
+- 62 text cells per file carry edge whitespace and are kept exactly: the 60 descriptions PLAN.md
+  counts, plus 2 others. No text cell is empty, and none holds a newline, a `"` or a `\`. So the
+  Spark CSV hazards in D3 (a quoted `""` read as null, the escape character) cannot arise in
+  this data.
+- The two releases read as 2025010 and 2026012 from the workbooks' own labels.
+
+The cells CSVs, with byte-identical output on a second run:
+
+| file | rows | bytes | sha256 |
+|---|---|---|---|
+| `ghg-conversion-factors-2025-flat-format.cells.csv` | 76,124 | 12947105 | `3b2cbe789c25f1640e6ec6c16f0619c8b30d48968114fc94fb4b9178e1fbd7b5` |
+| `ghg-conversion-factors-2026-flat-format-revised.cells.csv` | 76,130 | 13587973 | `46889b9e3b6bfd89b014c6f66491b8418a5579eaeb031913ee7409e260146b76` |
+
+These are not in the manifest yet. Each row is added just before its upload, one at a time, so
+`sources` is never asked to find a file that is not there. `melt_cells.py` prints both rows.
+
+Added `.github/workflows/tests.yml`. On every push and PR it runs the full offline suite with
+`no_skip`, and fails if anything under `data/raw/`, `data/held/`, `data/cells/` or any `.xlsx` is
+tracked. It does not deploy and holds no credentials. PLAN.md's Out of scope bars deploying from
+Actions, not testing.
+
+Evidence: `curl` of both manifest URLs, then `hashlib.sha256` — `sha256 match`, `bytes match`,
+for both.
+Evidence: `python scripts/melt_cells.py` — exit 0; totals 76124 and 76130; the sha256s above. A
+rerun into another directory gave the same two sha256s.
+Evidence: `python scripts/verify.py cells-csv` — exit 0; `expected 152254 rows, actual 152254;
+missing 0, extra 0, differing 0`, for the values and again for the types.
+Evidence: the same command on a tampered copy of the 2025 CSV, then restored. One value moved by
+1e-9 — exit 1, naming `Factors by Category` row 7 column J. One row deleted — exit 1, naming
+row 14 column C. One ID tagged `number` — exit 1, `'1_100_1000_15_1' is not written as a decimal`.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip` — exit 0, 96 passed.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py` —
+exit 0, 31 passed (`cells-csv` adds 7 generated cases).
+
+Still needs the workspace: steps 3–5 of the list above (manifest rows and uploads, then
+`sources`; the pipeline, run twice; `bronze-counts`), and re-runs of `sources` and `first-table`.

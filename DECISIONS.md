@@ -96,6 +96,10 @@ checks that.
   numbers, datetimes, booleans, error cells, text with edge whitespace, quotes, newlines and
   non-ASCII, absolute coordinates as far as `AB300`, and both files' hashes. The output is
   byte-identical when rerun. See PROGRESS.md, 2026-12-02.
+- **On the real workbooks it matches the oracle exactly.** The CSVs melted from both DESNZ
+  files equal openpyxl's cells, 76,124 and 76,130, in value and in type:
+  `python scripts/verify.py cells-csv`, PROGRESS.md 2026-12-02, later entry. The Free Edition
+  half, Auto Loader reading those CSVs, is still unrun.
 
 *Found while building it:* openpyxl's read-only mode trusts the sheet's stored `<dimension>`
 tag. A workbook whose tag claimed `A1:B2` lost 5 of its 7 cells with no error. The melt calls

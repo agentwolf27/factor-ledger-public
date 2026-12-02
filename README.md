@@ -16,7 +16,8 @@ comparison where a blank is never 0 and never `''` (`src/checks/compare.py`), an
 Databricks notebook, matches the 2025 spreadsheet row for row), plus unit tests and a known-bad
 harness. Bronze has code but no run yet: `src/bronze/melt.py` and `scripts/melt_cells.py` turn
 each workbook into one row per non-empty cell (file, sha256, sheet, row, column letter, typed
-value), checked against the oracle on generated workbooks; `src/pipelines/bronze.py` and
+value), checked against the oracle on generated workbooks and, cell for cell, on both real
+workbooks (`scripts/verify.py cells-csv`); `src/pipelines/bronze.py` and
 `scripts/verify.py bronze-counts` have not run against the real files or a workspace (see
 DECISIONS.md D3 and D4). Silver, gold, the release history and the "what changed" view are not
 built yet.

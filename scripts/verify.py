@@ -3,6 +3,7 @@
 
     python scripts/verify.py sources
     python scripts/verify.py first-table
+    python scripts/verify.py cells-csv
     python scripts/verify.py bronze-counts
 
 Rules PLAN.md fixes here: every subcommand compares through `compare_keyed` against the oracle,
@@ -14,6 +15,7 @@ a check passes.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as _dt
 import json
 import re
@@ -208,6 +210,46 @@ def validate_manifest(rows, progress: str) -> None:
             raise CheckFailed(f"{source.name}: more than one cells CSV derives from it")
 
 
+def check_cells_csv() -> None:
+    """The local cells CSVs equal openpyxl's cells for both DESNZ workbooks, before any upload.
+
+    No workspace: this reads `data/cells/<workbook stem>.cells.csv` as data (never the melt's code),
+    decodes it with the same decoder `bronze-counts` uses, and compares it with the oracle in value
+    and in type. Where the manifest already records a CSV for a workbook, the file on disk must
+    hash to that row's sha256, so what was checked is what gets uploaded.
+    """
+    _, manifest_path = decided_paths()
+    rows = load_manifest(ROOT, manifest_path)
+    workbooks = [r for r in rows if not r.derived_from and r.publisher == "DESNZ"]
+    if len(workbooks) != 2:
+        raise CheckFailed(f"cells-csv needs both DESNZ workbooks; the manifest has {len(workbooks)}")
+
+    expected, actual = {}, {}
+    csv.field_size_limit(1 << 24)
+    for row in workbooks:
+        cells = Workbook(ROOT / row.path, row.sha256).cells()
+        expected.update({(row.sha256, *key): value for key, value in cells.items()})
+        path = ROOT / "data" / "cells" / (Path(row.path).stem + CELLS_SUFFIX)
+        if not path.is_file():
+            raise CheckFailed(f"{path.relative_to(ROOT)} does not exist; run scripts/melt_cells.py")
+        recorded = [d for d in rows if d.derived_from == row.sha256]
+        if recorded and sha256_of(path) != recorded[0].sha256:
+            raise CheckFailed(f"{path.name}: sha256 differs from its manifest row")
+        with open(path, newline="", encoding="utf-8") as fh:
+            read = list(csv.DictReader(fh))
+        hashes = {r["source_sha256"] for r in read}
+        if hashes != {row.sha256}:
+            raise CheckFailed(f"{path.name}: rows carry sha256s {sorted(hashes)}, not only its "
+                              f"workbook's {row.sha256[:12]}…")
+        files = {r["source_file"] for r in read}
+        if files != {row.name}:
+            raise CheckFailed(f"{path.name}: rows name source files {sorted(files)}")
+        print(f"  {row.name}: openpyxl reads {len(cells)} non-empty cells; "
+              f"{path.name} holds {len(read)} rows")
+        actual.update(bronze_rows_to_keyed(row.sha256, read))
+    compare_bronze(expected, actual, name="cells-csv")
+
+
 def check_bronze_counts() -> None:
     """Bronze equals openpyxl's (sha256, sheet, row, column, value) for both DESNZ workbooks.
 
@@ -302,10 +344,10 @@ def type_class(value) -> str:
     return type(value).__name__
 
 
-def compare_bronze(expected: dict, actual_typed: dict) -> None:
+def compare_bronze(expected: dict, actual_typed: dict, name: str = "bronze-counts") -> None:
     """Values first, then the type tags: a datetime written under `text` reads the same value
     back, so only the tag shows silver would parse it wrongly."""
-    COMPARISONS["bronze-counts"](expected, {k: v for k, (_, v) in actual_typed.items()})
+    COMPARISONS[name](expected, {k: v for k, (_, v) in actual_typed.items()})
     compare_keyed(
         "bronze value types",
         {k: type_class(v) for k, v in expected.items()},
@@ -377,6 +419,9 @@ COMPARISONS = {
     "first-table": lambda expected, actual: compare_keyed(
         "first table, version before the update", expected, actual
     ),
+    "cells-csv": lambda expected, actual: compare_keyed(
+        "cells CSV", expected, actual
+    ),
     "bronze-counts": lambda expected, actual: compare_keyed(
         "bronze cells", expected, actual
     ),
@@ -385,6 +430,7 @@ COMPARISONS = {
 DISPATCH = {
     "sources": check_sources,
     "first-table": check_first_table,
+    "cells-csv": check_cells_csv,
     "bronze-counts": check_bronze_counts,
 }
 
