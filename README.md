@@ -8,13 +8,13 @@ tables, checks them the way a pipeline should (a missing value is null, never ze
 the file, sheet and release it came from), keeps every release as history, and answers the question
 nobody's spreadsheet can: *what changed between this year and last?*
 
-**Status: early — part one of [PLAN.md](PLAN.md) is in progress; [TASKS.md](TASKS.md) has the
+**Status: early — every outcome in part one of [PLAN.md](PLAN.md) is ticked; [TASKS.md](TASKS.md) has the
 order of work.** Two parts exist. The checker is an independent reader of the source spreadsheets
 (`src/checks/oracle.py`), a keyed comparison where a blank is never 0 and never `''`
 (`src/checks/compare.py`), and `scripts/verify.py`. The pipeline (`src/pipeline/`) has bronze,
-silver, quarantine and expectations, and has run once on Databricks Free Edition: its tables match
-the checker cell for cell on both real spreadsheets. The checks that tie an update to a commit have
-not passed yet. The release history and the "what changed" view are not built.
+silver, quarantine and expectations. It runs on Databricks Free Edition, and its tables match the
+checker cell for cell on both real spreadsheets after repeated updates. The release history and the
+"what changed" view are not built.
 
 ## Running the pipeline
 
