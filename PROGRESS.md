@@ -314,3 +314,11 @@ Evidence: `python scripts/verify.py silver-provenance`: exit 0, `factors: expect
 and `expected 131100 rows, actual 131100` for each release; missing 0, extra 0, differing 0.
 Evidence: `python scripts/verify.py expectations`: exit 0, `10 rows, 3 seeded bad`; `expected 27 rows,
 actual 27; missing 0, extra 0, differing 0`.
+
+## 2026-12-02 — claude (with Vishrut), correction: the code commit is `a1d9341`
+
+The entry above names `fd297a2`. Both commits were rebuilt before the first push so that they carry
+the GitHub noreply address used by the initial public release. Files, messages and times are the same; the hashes are
+not.
+
+Evidence: `git rev-parse` of both trees, equal before and after.
