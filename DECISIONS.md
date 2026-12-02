@@ -112,10 +112,10 @@ then fails on duplicates. `melt_cells.py` refuses to proceed when a regenerated 
 differs from the one the manifest already records, so the change is seen before upload. The fix
 then is a full refresh, which is a decision, not a rerun.
 
-## D4 — The bronze table and its row contract · proposed · claude · 2026-12-02
+## D4 — The bronze table and its row contract · taken · Vishrut · 2026-12-02
 
-PLAN.md requires table names before the first pipeline run. Proposed, to be confirmed by Vishrut
-before that run:
+PLAN.md requires table names before the first pipeline run. Proposed by claude, confirmed by
+Vishrut on 2026-12-02 ("D4 confirmed, bronze_cells is fine"), before any pipeline exists:
 
 - **Table:** `workspace.factor_ledger.bronze_cells`.
 - **Columns:** `source_file`, `source_sha256` (the sha256 of the workbook bytes the melt parsed,

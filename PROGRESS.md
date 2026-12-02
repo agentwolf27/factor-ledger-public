@@ -219,7 +219,7 @@ rectangular read cannot give. D3 stays `proposed` until that half is decided.
 
 ## 2026-12-02 — claude, bronze cell ingestion: the melt and its check, not yet run on the real files
 
-Bronze's route is decided (D3) and its table contract is proposed (D4). The code for both sides
+Bronze's route is decided (D3) and its table contract is confirmed by Vishrut (D4). The code for both sides
 exists. **No outcome is ticked**: nothing in this entry ran against the real workbooks or a workspace.
 
 This session ran in a cloud container. It had no `data/raw/` (the files are not in git), no
@@ -277,7 +277,8 @@ Evidence: `python scripts/verify.py bronze-counts` here — exit 1, `FileNotFoun
 workbook. It fails; it does not pass on nothing.
 
 Still to do, on Vishrut's machine and workspace, in this order:
-1. Confirm D4, or rename it, before any pipeline exists.
+1. ~~Confirm D4~~: done. Vishrut confirmed it, `bronze_cells` included, on 2026-12-02, before any
+   pipeline exists.
 2. `python scripts/melt_cells.py`. Check that its per-file totals are 76,124 and 76,130, the
    figures PLAN.md records from openpyxl. If they are not, stop.
 3. Add each printed manifest row, one at a time. Upload that CSV to the volume, then run
