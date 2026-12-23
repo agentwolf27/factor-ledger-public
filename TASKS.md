@@ -7,6 +7,9 @@ only when its VERIFY passes.
 
 | # | Task | Owner | VERIFY |
 |---|---|---|---|
+| 2.9 | The tests run on a fresh clone and in GitHub's checks, without a login. Built, in PR 3, waiting for its merge | claude | `python -m pytest --runxfail -p tests.verify.no_skip --ignore=tests/pipeline/test_against_oracle.py` |
+| 2.10 | Refuse a workbook where openpyxl reads a cell differently from the file: a merged range hides a value, or a link's address fills a blank cell. Neither release has one today | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
+| 2.11 | A last factor row with no ID is dropped without an error, and the oracle uses the same rule so it cannot notice. `END` in column A reads as a factor. Neither happens in today's files | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
 
 ## Queued
 
@@ -15,8 +18,7 @@ only when its VERIFY passes.
 | 2.6 | Log the CLI back in; its sign-in has expired | Vishrut | `databricks current-user me -p factor-ledger` |
 | 2.7 | Two pipeline updates, then the live checks again: the last updates are older than the code commit on `dev` | claude, after 2.6 | `python scripts/verify.py bronze-counts` |
 | 2.8 | Decide PR 2: close it unmerged and keep its branch, as D5 replaced its design | Vishrut | Read on GitHub |
-| 2.9 | The tests run on a fresh clone and in GitHub's checks, without a login | claude | `python -m pytest --runxfail -p tests.verify.no_skip --ignore=tests/pipeline/test_against_oracle.py` |
-| 2.10 | Refuse a workbook where a merged range hides a value: openpyxl drops it, so it would read as blank. Neither release has one today | unassigned | Its test is named when it is built |
+| 2.12 | Decide what a factor ID that appears twice in one file should do: silver keeps both rows today and no rule catches it. Neither release has one | unassigned | Its test is named when it is built |
 | 3.1 | Phase 3: argue and freeze part two (SCD Type 2, what changed, job, bundle) | Vishrut | A `PLAN FROZEN` line for part two |
 | 3.2 | Phase 3: the gold "what changed" table, 2,884 revised and 6 filled | unassigned | Its command is named when part two is frozen |
 | 4.1 | Phase 4: the four posts, every number from a VERIFY | Vishrut | Read by Vishrut |

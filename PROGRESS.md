@@ -322,3 +322,41 @@ the GitHub noreply address used by the initial public release. Files, messages a
 not.
 
 Evidence: `git rev-parse` of both trees, equal before and after.
+
+## 2026-12-23 — claude, lead session: plan checked against disk, batch 1 pushed
+
+**Correction to the first entry of 2026-12-02 on part one's outcomes:** it says the code is not
+pushed. It was pushed the same day and PR 1 merged it into `dev` (`8b82b94`).
+
+**The live results predate the code on `dev`.** `bronze-counts`, `silver-provenance` and
+`expectations` count only updates newer than the last code commit. The last updates are older than
+`97c0c1b`, so after the login is renewed these three fail until two new updates run. Their ticks
+record what passed on 2026-12-02.
+
+**Not run today, because the Databricks CLI login has expired and it is Vishrut's to renew:**
+`databricks current-user me -p factor-ledger`, and `python scripts/verify.py` with `sources`,
+`first-table`, `bronze-counts`, `silver-provenance` and `expectations`.
+
+**PR 2** is a draft into `main`, 3 commits behind `dev` with conflicts in 4 files, and D4 and D5
+replaced its design. Recommendation: close it unmerged and keep the branch. Vishrut decides (2.8).
+
+**Batch 1 is PR 3 into `dev`** (`test/offline-checks`, `108804d` and `0b39da5`). The parsing tests run
+on a fresh clone without spreadsheets or a login, and a formula saved without its result is refused
+where it used to read as blank. Built by Sonnet, reviewed three times by Opus, last fixes by the lead
+on Opus 5.6. It has not run on Databricks.
+
+**Part two** has its options and first critiques in PLAN.md. It is not frozen and nothing in it is
+built.
+
+Ideas noted for later, not planned: an open change feed for government factor releases with a
+restatement calculator, and a published errata list.
+
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip`: exit 0, `141 passed, 759 warnings`,
+on the files committed as `0b39da5`.
+Evidence: the same with `--ignore=tests/pipeline/test_against_oracle.py`: exit 0, `137 passed`, with
+lxml and without it.
+Evidence: `python -m mypy --ignore-missing-imports src scripts tests`: exit 0, `no issues found in 21
+source files`.
+Evidence: GitHub's `pytest` check on PR 3: pass, 31s.
+Evidence: `/verify` over PLAN.md: 9 passed, 44 failed, 2 uncheckable. The failures are the checks that
+need the login, part two's unbuilt subcommands and outcomes a later draft replaced. No tick changed.
