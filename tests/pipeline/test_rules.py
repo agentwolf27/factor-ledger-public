@@ -27,6 +27,17 @@ def test_fixture_breaks_exactly_the_rules_it_says():
     assert sum(1 for e in expected if e) == 3
 
 
+def test_each_rule_catches_its_own_field_and_there_are_no_others():
+    """The fixture has no row without a GHG unit, so losing that rule would not show there."""
+    good = {"id": "a", "cell_state": "number", "uom": "kWh", "ghg_unit": "kg CO2e"}
+    fields = {"id_present": "id", "value_is_number_or_blank": "cell_state",
+              "uom_present": "uom", "ghg_unit_present": "ghg_unit"}
+    assert broken_rules(good) == []
+    assert {name: broken_rules({**good, field: None}) for name, field in fields.items()} == {
+        name: [name] for name in fields}
+    assert set(parsing.RULES) == set(fields)
+
+
 def test_expectations_builders_agree_on_the_fixture():
     import json
 
