@@ -16,6 +16,7 @@ a check passes.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 import subprocess
@@ -204,7 +205,8 @@ def check_sources() -> None:
         if row.sha256 not in progress:
             raise CheckFailed(f"{row.name}: its sha256 is not recorded in PROGRESS.md")
 
-    expected = {row.name: row.sha256 for row in rows}
+    # the volume is flat, so two files with one name would hide each other
+    expected = unique("manifest", ((row.name, row.sha256) for row in rows))
     actual = {name: volume_sha256(volume_path, name) for name in volume_files(volume_path)}
     COMPARISONS["sources"](expected, actual)
 
@@ -238,6 +240,8 @@ def check_first_table() -> None:
 
     if len(after) != len(before):
         raise CheckFailed(f"the UPDATE changed the row count: {len(before)} → {len(after)}")
+    if {r["k"] for r in after} != set(before_by_key):
+        raise CheckFailed("the UPDATE changed the keys, not only a value")
     changed = [r["k"] for r in after if not _same(r["v"], before_by_key.get(r["k"]))]
     print(f"  rows changed by the UPDATE: {len(changed)}")
     if len(changed) != 1:
@@ -297,16 +301,34 @@ def only_manifest_files(table: str, books) -> None:
         raise CheckFailed(f"{table} holds files {sorted(map(str, held))}, not the manifest's two")
 
 
+def read_as(convert, text):
+    """`text` converted, or left alone when it cannot be, so the comparison names its row."""
+    try:
+        return convert(text)
+    except (TypeError, ValueError):
+        return text
+
+
 # bronze
 def bronze_expected(sha256: str, book: Workbook) -> dict:
-    return {(sha256, *key): value for key, value in book.cells().items()}
+    """Numbers and text as they are. A date or boolean keeps its type beside its text."""
+    def typed(value):
+        if isinstance(value, bool):
+            return "boolean", str(value)
+        return ("datetime", value.isoformat()) if isinstance(value, dt.datetime) else value
+
+    return {(sha256, *key): typed(value) for key, value in book.cells().items()}
 
 
 def bronze_actual(sha256: str, rows) -> dict:
     """Bronze says what type each cell was; a wrong type then fails the comparison."""
+    def typed(kind, text):
+        value = read_as(float, text) if kind == "number" else text
+        plain = isinstance(value, float) if kind == "number" else kind == "text"
+        return value if plain else (kind, text)
+
     return unique("bronze", (
-        ((sha256, r["sheet"], int(r["row"]), r["column"]),
-         float(r["value"]) if r["value_type"] == "number" else r["value"])
+        ((sha256, r["sheet"], int(r["row"]), r["column"]), typed(r["value_type"], r["value"]))
         for r in rows
     ))
 
@@ -351,8 +373,8 @@ def silver_actual(sha256: str, rows) -> dict:
     def pairs():
         for r in rows:
             place = (sha256, r["sheet"], int(r["row"]), r["value_column"])
-            yield (*place, "value"), None if r["value"] is None else float(r["value"])
-            yield (*place, "release"), int(r["release"])
+            yield (*place, "value"), read_as(float, r["value"])
+            yield (*place, "release"), read_as(int, r["release"])
             for name in SILVER_TEXT:
                 yield (*place, name), r[name]
     return unique("silver", pairs())
@@ -393,8 +415,7 @@ def expectations_actual(parsed, silver, quarantine) -> dict:
             yield ("parsed", int(r["row"])), r["id"]
         for r in silver:
             yield ("silver", int(r["row"])), r["id"]
-            yield (("silver value", int(r["row"])),
-                   None if r["value"] is None else float(r["value"]))
+            yield ("silver value", int(r["row"])), read_as(float, r["value"])
         for r in quarantine:
             yield ("quarantine", int(r["row"])), r["rules"]
     return unique("fixture", pairs())
