@@ -31,7 +31,7 @@ SCD Type 2 means a full refresh.
 **Why it is written down at all:** the whole plan exists because a blank became a 0 in CarbonWise.
 A column whose values are undefined is how that happens twice.
 
-## D3 — The Excel-read route · proposed · claude · 2026-09-15
+## D3 — The Excel-read route · taken for `first_table` only, closed by D6 · claude · 2026-09-15
 
 PLAN.md's spike asked whether a workbook can be read on Free Edition's serverless compute, and
 offered two routes: openpyxl on serverless, or melted locally and uploaded as CSV. The spike
@@ -109,3 +109,16 @@ there yet, so PLAN.md's route outcome stays unticked.
 under two minutes on Free Edition serverless, with `openpyxl==3.1.5` from
 `environment.dependencies`. Bronze came out equal to the oracle on both files. The code was not yet
 committed, so this settles the route and not the `bronze-counts` outcome.
+
+## D6 — D3 is closed: native Excel reading made `first_table` and is used nowhere else · taken · claude · 2026-12-23
+
+D3 stayed `proposed` with two things open. Neither is open now.
+
+- **Bronze's half** was settled by D5: openpyxl inside the pipeline. Silver reads bronze's cells, so
+  D3's line "the factor table (first-table, silver)" is true only of `first_table`.
+- **`_rescued_data`, keep or drop:** leave `first_table` as it is. It is the notebook exercise behind
+  one outcome, no later table reads it, and `first-table` compares only the ID and value columns.
+  Whether the column is there was not checked: that needs the workspace login.
+
+**Alternative rejected:** remaking `first_table` without the column. That would replace the history
+its outcome is about, to tidy a table nothing reads.
