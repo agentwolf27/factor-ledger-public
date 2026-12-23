@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import itertools
 import json
+import re
+import zipfile
 from decimal import Decimal
 from pathlib import Path
 
@@ -20,6 +23,7 @@ FACTORS_SHEET = "Factors by Category"
 FRONT_SHEET = "Front page"
 VALUE_HEADER_PREFIX = "GHG Conversion Factor "
 PUBLISHER = "DESNZ"
+FORMULA_TAG = re.compile(rb"<(?:[^\s<>/:]+:)?f[\s/>]")   # `<f>` in a part's XML, prefixed or not
 NUMBER, BLANK = "number", "blank"                 # the two cell states, D2
 
 # source header -> silver column, stored as exact text and never stripped
@@ -67,6 +71,7 @@ def melt(content: bytes) -> list[dict]:
     import openpyxl                               # on a worker, from the pipeline's environment
 
     workbook = openpyxl.load_workbook(io.BytesIO(bytes(content)), data_only=True)
+    _refuse_uncached_formulas(bytes(content))
     out = []
     for sheet in workbook.worksheets:
         for row in sheet.iter_rows():
@@ -79,6 +84,49 @@ def melt(content: bytes) -> list[dict]:
                     "value_type": value_type, "value": value,
                 })
     return out
+
+
+def _refuse_uncached_formulas(content: bytes) -> None:
+    """Fail on a formula with no saved result: it would read as blank, or as its cell's link.
+
+    Finding them takes two more loads, so it happens only when some part of the zip holds a
+    formula tag. The DESNZ files hold none. Every part is read for the tag, so a damaged one is
+    refused even if openpyxl never opens it.
+    A placeholder 0 that another tool saved as the result cannot be told from a real 0.
+    """
+    import openpyxl
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.cell_range import CellRange
+
+    with zipfile.ZipFile(io.BytesIO(content)) as parts:     # dropping NULs reads UTF-16 too
+        tagged = [bool(FORMULA_TAG.search(parts.read(n).replace(b"\0", b"")))
+                  for n in parts.namelist()]
+    if not any(tagged):
+        return
+    # read-only mode gives cells as stored; the ordinary load fills an empty linked cell
+    results = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+    written = openpyxl.load_workbook(io.BytesIO(content), data_only=False)
+    # paired by position: openpyxl renames a sheet whose name repeats, but only in one of these
+    for sheet, stored in zip(written.worksheets, results.worksheets, strict=True):
+        formulas = [c for row in sheet.iter_rows() for c in row if c.data_type == "f"]
+        if not formulas:
+            continue
+        stored.reset_dimensions()                 # the file's own dimension tag can be wrong
+        saved = {(c.row, c.column) for row in stored.iter_rows() for c in row
+                 if c.value is not None}
+        for cell in formulas:
+            # an array formula or data table fills a range, but only its first cell holds it
+            ref = getattr(cell.value, "ref", None) or cell.coordinate
+            try:
+                filled = itertools.chain([(cell.row, cell.column)], CellRange(ref).cells)
+                empty = next((spot for spot in filled if spot not in saved), None)
+            except (TypeError, ValueError) as error:
+                raise SourceError(f"{sheet.title}!{cell.coordinate}: the formula's range "
+                                  f"{ref!r} cannot be read") from error
+            if empty:
+                raise SourceError(f"{sheet.title}!{get_column_letter(empty[1])}{empty[0]}: the "
+                                  "formula has no saved value or an empty one, so the cell "
+                                  "would read as blank or as its link")
 
 
 # ---------------------------------------------------------------- silver
