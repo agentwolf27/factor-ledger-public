@@ -15,9 +15,11 @@ import hashlib
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from xml.etree import ElementTree
 
 import openpyxl
 
+MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"     # the sheet XML's tags
 FACTORS_SHEET = "Factors by Category"
 FRONT_SHEET = "Front page"
 VALUE_HEADER_PREFIX = "GHG Conversion Factor"
@@ -26,7 +28,7 @@ NUMBER, BLANK = "number", "blank"          # D2
 
 
 class BadRow(Exception):
-    """A value cell that is neither a number nor blank."""
+    """A row with no ID, or a value cell that is neither a number nor blank."""
 
 
 class StaleRelease(Exception):
@@ -34,7 +36,8 @@ class StaleRelease(Exception):
 
 
 class LabelError(Exception):
-    """The workbook's own `Version:` or `Year:` labels are missing, doubled or disagreeing."""
+    """The workbook's own labels are missing, doubled or disagreeing: `Version:`, `Year:`, a
+    sheet's name or a cell's position."""
 
 
 def value_state(value):
@@ -131,14 +134,11 @@ class Workbook:
                 f"{self.path.name}: sha256 {self.sha256[:12]}… does not match the manifest's "
                 f"{expected_sha256[:12]}…"
             )
-        self._wb = openpyxl.load_workbook(self.path, data_only=True, read_only=False)
-        self._factors_sheet = self._wb[FACTORS_SHEET]
+        self._sheets = self._stored()
+        self._factors = self._sheets[FACTORS_SHEET]
         self.header_row, self.last_row = self._row_range()
-        self.columns = {
-            cell.value: cell.column
-            for cell in self._factors_sheet[self.header_row]
-            if isinstance(cell.value, str)
-        }
+        self._header = {c: v for (r, c), v in self._factors.items() if r == self.header_row}
+        self.columns = {v: c for c, v in self._header.items() if isinstance(v, str)}
         self.value_column = next(
             col for name, col in self.columns.items() if name.startswith(VALUE_HEADER_PREFIX)
         )
@@ -146,28 +146,78 @@ class Workbook:
             next(n for n in self.columns if n.startswith(VALUE_HEADER_PREFIX)).split()[-1]
         )
 
+    def _stored(self) -> dict:
+        """{sheet: {(row, column number): value}} for the non-empty cells, as the file holds them.
+
+        Read-only, because the ordinary load drops a value hidden by a merged range and fills a
+        blank linked cell with the link's address.
+        """
+        sheets: dict[str, dict] = {}
+        book = openpyxl.load_workbook(self.path, data_only=True, read_only=True)
+        self._assert_all_sheets(book)
+        for sheet in book.worksheets:
+            if sheet.title in sheets:
+                raise LabelError(f"{self.path.name}: two sheets are named {sheet.title!r}")
+            self._assert_in_order(book, sheet)
+            sheet.reset_dimensions()
+            sheets[sheet.title] = {(cell.row, cell.column): cell.value
+                                   for row in sheet.iter_rows() for cell in row
+                                   if cell.value is not None}
+        book.close()
+        return sheets
+
+    @staticmethod
+    def _assert_all_sheets(book) -> None:
+        """openpyxl silently leaves out a sheet whose file it cannot find."""
+        types = ElementTree.fromstring(book._archive.read("[Content_Types].xml"))
+        [part] = [entry.get("PartName", "").lstrip("/") for entry in types
+                  if entry.get("ContentType", "").endswith("main+xml")]
+        listed = len(list(ElementTree.fromstring(book._archive.read(part)).iter(f"{MAIN}sheet")))
+        if listed != len(book.sheetnames):
+            raise LabelError(f"the file lists {listed} sheets and openpyxl loads "
+                             f"{len(book.sheetnames)}")
+
+    @staticmethod
+    def _assert_in_order(book, sheet) -> None:
+        """openpyxl silently drops a cell listed out of order, and keeps one of two at one place.
+
+        It also reads a formula with no saved value as a blank.
+        """
+        with book._archive.open(sheet._worksheet_path) as part:
+            root = ElementTree.parse(part).getroot()
+        if root.tag != f"{MAIN}worksheet":
+            raise LabelError(f"{sheet.title} is not in the format openpyxl reads: {root.tag}")
+        unsaved = []
+        reached = 0                               # the last row so far, empty or not
+        for line in root.iter(f"{MAIN}row"):
+            number = int(float(line.get("r") or reached + 1))
+            if number <= reached:
+                raise LabelError(f"{sheet.title} row {number} is stored out of order or twice")
+            reached, column = number, 0
+            for cell in line:
+                ref = cell.get("r") or f"{openpyxl.utils.get_column_letter(column + 1)}{number}"
+                letters, digits = openpyxl.utils.cell.coordinate_from_string(ref)
+                before, column = column, openpyxl.utils.column_index_from_string(letters)
+                if digits != number or column <= before:
+                    raise LabelError(f"{sheet.title}!{ref} is stored out of order or twice")
+                if cell.find(f"{MAIN}f") is not None and not cell.findtext(f"{MAIN}v"):
+                    unsaved.append(ref)
+        if unsaved:
+            raise LabelError(f"{sheet.title}!{unsaved[0]}: the formula has no saved value")
+
     def _row_range(self) -> tuple[int, int]:
-        """Header is the row whose first column reads `ID`; data ends at the last non-null ID."""
-        ws = self._factors_sheet
-        header = next(
-            (r for r in range(1, 40) if str(ws.cell(r, 1).value).strip() == "ID"), None
-        )
+        """Header is the row whose first column reads `ID`; the last row is the last with an ID."""
+        ids = {r: v for (r, c), v in self._factors.items() if c == 1}
+        header = next((r for r in range(1, 40) if str(ids.get(r)).strip() == "ID"), None)
         if header is None:
             raise LabelError(f"{self.path.name}: no `ID` header in the first 40 rows")
-        last = header
-        for r in range(header + 1, ws.max_row + 1):
-            if ws.cell(r, 1).value is not None:
-                last = r
-        return header, last
+        return header, max(ids)
 
     def _labelled(self, label: str):
         """The cells to the right of a stripped `label`. Exactly two, and they must agree."""
-        found = []
-        ws = self._wb[FRONT_SHEET]
-        for row in ws.iter_rows():
-            for cell in row:
-                if isinstance(cell.value, str) and cell.value.strip() == label:
-                    found.append(ws.cell(cell.row, cell.column + 1).value)
+        front = self._sheets[FRONT_SHEET]
+        found = [front.get((r, c + 1)) for (r, c), v in front.items()
+                 if isinstance(v, str) and v.strip() == label]
         if len(found) != 2:
             raise LabelError(f"{self.path.name}: found {len(found)} `{label}` labels, expected 2")
         if found[0] != found[1]:
@@ -185,33 +235,35 @@ class Workbook:
 
     def cells(self) -> dict:
         """Every non-empty cell, keyed (sheet, row, column letter). The value keeps its type."""
-        out = {}
-        for sheet in self._wb.worksheets:
-            for row in sheet.iter_rows():
-                for cell in row:
-                    if cell.value is not None:
-                        out[(sheet.title, cell.row, cell.column_letter)] = cell.value
-        return out
+        return {(title, r, openpyxl.utils.get_column_letter(c)): value
+                for title, sheet in self._sheets.items() for (r, c), value in sheet.items()}
 
     @property
     def value_column_letter(self) -> str:
         return openpyxl.utils.get_column_letter(self.value_column)
 
     def factors(self) -> dict:
-        """Every factor row, keyed by the publisher's own ID."""
-        ws, cols = self._factors_sheet, self.columns
+        """Every factor row, keyed by the publisher's own ID. Only a row that is blank, or holds
+        nothing but the word END, may go without one."""
+        cells, cols = self._factors, self.columns
+        filled: dict[int, list] = {}
+        for (r, c), value in cells.items():
+            if r > self.header_row and c in self._header:
+                filled.setdefault(r, []).append(value)
         out = {}
-        for r in range(self.header_row + 1, self.last_row + 1):
-            key = ws.cell(r, cols["ID"]).value
-            if key is None:
+        for r, values in sorted(filled.items()):
+            if values == ["END"]:
                 continue
-            state, number = value_state(ws.cell(r, self.value_column).value)
+            key = cells.get((r, cols["ID"]))
+            if key is None:
+                raise BadRow(f"row {r} has no ID but holds {values}")
+            state, number = value_state(cells.get((r, self.value_column)))
             out[str(key)] = Factor(
                 row=r,
                 value=number,
                 cell_state=state,
-                uom=ws.cell(r, cols["UOM"]).value,
-                ghg_unit=ws.cell(r, cols["GHG/Unit"]).value,
-                descriptions=tuple(ws.cell(r, cols[c]).value for c in DESCRIPTION_COLUMNS),
+                uom=cells.get((r, cols["UOM"])),
+                ghg_unit=cells.get((r, cols["GHG/Unit"])),
+                descriptions=tuple(cells.get((r, cols[c])) for c in DESCRIPTION_COLUMNS),
             )
         return out
