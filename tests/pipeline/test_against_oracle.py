@@ -50,19 +50,3 @@ def test_silver(release):
         with pytest.raises(Mismatch):
             verify.COMPARISONS["silver-provenance"](expected, verify.silver_actual(
                 row.sha256, as_sql([{**p, "value": wrong} if p is blank else p for p in parsed])))
-
-
-def test_expectations_builders_agree_on_the_fixture():
-    import json
-
-    records = json.loads(parsing.FIXTURE.read_text())["rows"]
-    parsed = parsing.parse_release(parsing.fixture_cells())
-    bad = {n for n, r in enumerate(records) if r["breaks"]}
-    verify.COMPARISONS["expectations"](
-        verify.expectations_expected(records),
-        verify.expectations_actual(
-            parsed,
-            [p for n, p in enumerate(parsed) if n not in bad],
-            [{"row": parsed[n]["row"], "rules": records[n]["breaks"]} for n in bad],
-        ),
-    )

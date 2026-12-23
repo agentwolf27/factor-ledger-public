@@ -5,6 +5,7 @@ import sqlite3
 
 import pytest
 
+from scripts import verify
 from src.pipeline import parsing
 
 
@@ -24,6 +25,22 @@ def test_fixture_breaks_exactly_the_rules_it_says():
     expected = [[r["breaks"]] if r["breaks"] else [] for r in records]
     assert [broken_rules(p) for p in parsed] == expected
     assert sum(1 for e in expected if e) == 3
+
+
+def test_expectations_builders_agree_on_the_fixture():
+    import json
+
+    records = json.loads(parsing.FIXTURE.read_text())["rows"]
+    parsed = parsing.parse_release(parsing.fixture_cells())
+    bad = {n for n, r in enumerate(records) if r["breaks"]}
+    verify.COMPARISONS["expectations"](
+        verify.expectations_expected(records),
+        verify.expectations_actual(
+            parsed,
+            [p for n, p in enumerate(parsed) if n not in bad],
+            [{"row": parsed[n]["row"], "rules": records[n]["breaks"]} for n in bad],
+        ),
+    )
 
 
 def test_a_text_zero_is_neither_zero_nor_blank():

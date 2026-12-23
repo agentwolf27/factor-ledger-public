@@ -14,6 +14,12 @@ def pytest_runtest_logreport(report):
         _soft.append(report.nodeid)
 
 
+def pytest_collectreport(report):
+    """A file skipped while being imported runs no test, so no test report would mention it."""
+    if report.skipped:
+        _soft.append(report.nodeid)
+
+
 def pytest_sessionfinish(session, exitstatus):
     if _soft:
         print("\nno_skip: these tests did not run as real assertions:")
