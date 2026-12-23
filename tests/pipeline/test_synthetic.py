@@ -7,16 +7,18 @@ pipeline. This says nothing about the Spark code or the real files; those stay w
 
 import datetime as dt
 import io
+import tracemalloc
 import zipfile
 from collections.abc import Callable
 from types import SimpleNamespace
 
 import openpyxl
+import openpyxl.chart
 import pytest
 
 from scripts import verify
 from src.checks.compare import compare_keyed
-from src.checks.oracle import BadRow, Workbook, sha256_of
+from src.checks.oracle import BadRow, LabelError, Workbook, sha256_of
 from src.pipeline import parsing
 from tests.pipeline import synthetic
 from tests.pipeline.synthetic import FACTORS, FACTORS_XML, FRONT, NOTES, NOTES_XML
@@ -107,6 +109,14 @@ def test_a_wrong_dimension_tag_loses_no_cells(make):
     path = synthetic.substitute(make(written), FACTORS_XML,
                                 r'<dimension ref="[^"]*"\s*/>', '<dimension ref="A1:B2"/>')
     compare_keyed("written cells", written, decoded(melt(path)))
+    compare_keyed("written cells", written, Workbook(path).cells())
+
+
+def test_two_sheets_with_one_name_stop_the_oracle(make):
+    """It keys cells by sheet name, so one sheet would replace the other."""
+    path = synthetic.substitute(make(), "xl/workbook.xml", 'name="Notes"', f'name="{FRONT}"')
+    with pytest.raises(LabelError, match=f"two sheets are named '{FRONT}'"):
+        Workbook(path)
 
 
 # ---------------------------------------------------------------- what a cell holds
@@ -300,6 +310,10 @@ def sheets_named_alike(path):
                                 f'name="{NOTES}"', 'name="FRONT PAGE"')
 
 
+def plain_under_a_merge(path):
+    return merged(plain(path))
+
+
 def array_leaving_out_its_own_cell(path):
     formula(path, '<c r="J7"><f t="array" ref="J8:J8">1+1</f></c>')
     return formula(path, '<c r="J8"><v>2</v></c>', ref="J8")
@@ -325,11 +339,12 @@ def array_leaving_out_its_own_cell(path):
     (array_second_column_unsaved, f"{FACTORS}!J8"),
     (array_leaving_out_its_own_cell, f"{FACTORS}!J7"),
     (sheets_named_alike, "FRONT PAGE1!C3"),
+    (plain_under_a_merge, f"{FACTORS}!J7"),
 ], ids=["plain", "shared", "array", "cached empty text", "other sheet", "utf-16", "bare tag",
         "prefixed", "non-ascii prefix", "sheet stored elsewhere", "array rest unsaved",
         "array rest empty", "array past the cells", "data table rest unsaved",
         "linked", "linked array rest", "array second column", "array leaving out its own cell",
-        "sheets named alike"])
+        "sheets named alike", "hidden by a merge"])
 def test_a_formula_with_no_cached_value_is_refused(make, edit, where):
     """Read as values alone it would be a blank, and a blank is a claim about the factor."""
     path = edit(make())
@@ -378,6 +393,273 @@ def test_text_starting_with_equals_reads_as_written(make):
     path = formula(make(), '<c r="J7"><f>1+1</f><v>2</v></c>')    # makes melt look closely
     formula(path, '<c r="B7" t="inlineStr"><is><t>=not one</t></is></c>', ref="B7")
     assert typed(melt(path))[FACTORS, 7, "B"] == ("text", "=not one")
+
+
+# ---------------------------------------------------------------- cells openpyxl changes
+def merged(path, ref="I7:J7"):
+    return synthetic.substitute(path, FACTORS_XML, "</sheetData>",
+                                f'</sheetData><mergeCells count="1"><mergeCell ref="{ref}"/>'
+                                "</mergeCells>")
+
+
+def swapped(path, first, second):
+    """Exchange two neighbouring elements, given as patterns, so the file is out of order."""
+    return synthetic.substitute_match(path, FACTORS_XML, f"({first})({second})",
+                                      lambda found: found[2] + found[1])
+
+
+def cell_at(ref):
+    return rf'<c r="{ref}"[^>]*?(?:/>|>(?:(?!</c>).)*</c>)'
+
+
+def row_at(number):
+    return rf'<row r="{number}"(?:(?!</row>).)*</row>'
+
+
+def split_row(path):
+    return synthetic.substitute_match(path, FACTORS_XML, f"({cell_at('J7')})",
+                                      lambda found: f'</row><row r="7">{found[1]}')
+
+
+def after_the_table(path, xml):
+    return synthetic.substitute(path, FACTORS_XML, "</sheetData>", xml)
+
+
+def after_a_row_going_back(cell):
+    """The row holds nothing, but openpyxl numbers the next one on from it."""
+    return lambda path: after_the_table(
+        path, f'<row r="2"/><row>{cell}</row></sheetData>')
+
+
+OUT_OF_ORDER = {
+    "cells": (lambda path: swapped(path, cell_at("I7"), cell_at("J7")), "I7"),
+    "cells, one hidden by a merge":
+        (lambda path: merged(swapped(path, cell_at("I7"), cell_at("J7"))), "I7"),
+    "an unsaved formula, hidden by a merge":
+        (lambda path: merged(swapped(formula(path, '<c r="J7"><f>1+1</f></c>'),
+                                     cell_at("I7"), cell_at("J7"))), "I7"),
+    "rows": (lambda path: swapped(path, row_at(7), row_at(8)), "row 7"),
+    "one row in two parts": (split_row, "row 7"),
+    "a value after an empty row": (after_a_row_going_back("<c><v>5</v></c>"), "row 2"),
+    "an unsaved formula after an empty row":
+        (after_a_row_going_back("<c><f>1+1</f></c>"), "row 2"),
+    "a value above a later empty row":
+        (lambda path: after_the_table(path, '<row r="400"/><row r="390"><c r="A390"><v>5</v></c>'
+                                            "</row></sheetData>"), "row 390"),
+    "a second table of cells":
+        (lambda path: after_the_table(path, '</sheetData><sheetData><row r="2"><c r="A2">'
+                                            "<v>5</v></c></row></sheetData>"), "row 2"),
+    "one cell twice": (lambda path: formula(path, '<c r="J7"><v>5</v></c><c r="J7"><v>6</v></c>'),
+                       "J7"),
+    "a cell in another row": (lambda path: formula(path, '<c r="J8"><v>5</v></c>'), "J8"),
+}
+
+
+@pytest.mark.parametrize("edit, where", OUT_OF_ORDER.values(), ids=OUT_OF_ORDER)
+def test_a_file_with_cells_out_of_order_is_refused_by_both_readers(make, edit, where):
+    """openpyxl drops some of them without a word, and both of its loads can drop the same one."""
+    path = edit(make())
+    with pytest.raises(parsing.SourceError, match=f"{FACTORS}.{where} is stored out of order"):
+        melt(path)
+    with pytest.raises(LabelError, match=f"{FACTORS}.{where} is stored out of order"):
+        Workbook(path)
+
+
+def test_cells_without_positions_are_numbered_in_order(make):
+    """A position may be left out; the cell is then the next one along."""
+    path = make()
+    before = melt(path)
+    synthetic.substitute_match(path, FACTORS_XML, f"({cell_at('B7')})",
+                               lambda found: found[1].replace(' r="B7"', ""))
+    synthetic.substitute(path, FACTORS_XML, '<c r="C7"', '<c r=""')
+    synthetic.substitute(path, FACTORS_XML, '<row r="8"', "<row")
+    assert melt(path) == before
+    assert Workbook(path).cells() == synthetic.cells()
+
+
+@pytest.mark.parametrize("part, pattern, replacement", [
+    ("xl/_rels/workbook.xml.rels", "worksheets/sheet3.xml", "worksheets/Sheet3.xml"),
+    ("xl/workbook.xml", ' r:id="rId3"', ""),
+], ids=["its name in other capitals", "no link to its file"])
+@pytest.mark.filterwarnings("ignore:File contains an invalid specification")
+def test_a_sheet_openpyxl_skips_is_refused_by_both_readers(make, part, pattern, replacement):
+    """It leaves out a sheet whose file it cannot find, and goes on without an error."""
+    path = synthetic.substitute(make(), part, pattern, replacement)
+    with pytest.raises(parsing.SourceError, match="lists 4 sheets and openpyxl loads 3"):
+        melt(path)
+    with pytest.raises(LabelError, match="lists 4 sheets and openpyxl loads 3"):
+        Workbook(path)
+
+
+def test_a_chart_sheet_is_not_a_missing_sheet(make):
+    path = make()
+    before = melt(path)
+    book = openpyxl.load_workbook(path)
+    book.create_chartsheet("Chart").add_chart(openpyxl.chart.BarChart())
+    book.save(path)
+    assert melt(path) == before
+    assert Workbook(path).cells() == synthetic.cells()
+
+
+def test_an_unsaved_formula_outside_the_dimension_tag_is_refused(make):
+    path = synthetic.substitute(plain(make()), FACTORS_XML,
+                                r'<dimension ref="[^"]*"\s*/>', '<dimension ref="A1:B2"/>')
+    with pytest.raises(parsing.SourceError, match=f"{FACTORS}!J7: the formula has no saved value"):
+        melt(path)
+
+
+@pytest.mark.parametrize("edit, where", [
+    (plain, "J7"), (plain_under_a_merge, "J7"),
+    (lambda path: formula(path, '<c><f>1+1</f></c>'), "J7"),
+], ids=["plain", "hidden by a merge", "no position"])
+def test_the_oracle_refuses_a_formula_with_no_saved_value(make, edit, where):
+    """So it does not agree with a pipeline that let one read as blank."""
+    with pytest.raises(LabelError, match=f"{FACTORS}!{where}: the formula has no saved value"):
+        Workbook(edit(make()))
+
+
+def test_an_empty_formatted_cell_far_away_takes_no_memory(make):
+    """openpyxl's `iter_rows` would make every cell on the way to it."""
+    path = make()
+    synthetic.substitute(path, FACTORS_XML, "</sheetData>",
+                         '<row r="50000"><c r="Z50000" s="1"/></row></sheetData>')
+    content = path.read_bytes()
+    tracemalloc.start()
+    try:
+        cells = parsing.melt(content)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert len(cells) == len(synthetic.cells())
+    assert peak < 20_000_000
+
+
+def in_strict_format(path, part):
+    """Excel can save as "Strict Open XML", whose namespaces openpyxl does not know."""
+    def change(data):
+        for usual, strict in (("spreadsheetml/2006/main", "spreadsheetml/main"),
+                              ("officeDocument/2006/relationships",
+                               "officeDocument/relationships")):
+            data = data.replace(f"http://schemas.openxmlformats.org/{usual}".encode(),
+                                f"http://purl.oclc.org/ooxml/{strict}".encode())
+        return data
+
+    return synthetic.rewrite(path, part, change)
+
+
+def test_a_sheet_in_the_strict_format_is_refused_by_both_readers(make):
+    """openpyxl would read it as an empty sheet."""
+    path = in_strict_format(make(), FACTORS_XML)
+    with pytest.raises(parsing.SourceError, match=f"{FACTORS} is not in the format"):
+        melt(path)
+    with pytest.raises(LabelError, match=f"{FACTORS} is not in the format"):
+        Workbook(path)
+
+
+def test_a_workbook_in_the_strict_format_is_refused(make):
+    """openpyxl finds no sheets in it, so the release would add no rows and raise nothing."""
+    path = in_strict_format(make(), "xl/workbook.xml")
+    with pytest.raises(parsing.SourceError, match="no sheets"):
+        melt(path)
+    with pytest.raises(KeyError):
+        Workbook(path)
+
+
+@pytest.mark.parametrize("edit, where", [
+    (merged, "J7"),
+    (lambda path: merged(path, "A7:B8"), "B7"),
+    (lambda path: linked(path, "J9"), "J9"),
+], ids=["hidden by a merge", "four cells merged", "blank but linked"])
+def test_a_cell_openpyxl_would_change_is_refused(make, edit, where):
+    """It would drop the value, or put the link's address in a blank cell."""
+    path = edit(make())
+    with pytest.raises(parsing.SourceError, match=f"{FACTORS}!{where}: openpyxl gives"):
+        melt(path)
+
+
+@pytest.mark.parametrize("edit", [merged, lambda path: linked(path, "J9")],
+                         ids=["hidden by a merge", "blank but linked"])
+def test_the_oracle_reads_the_cell_as_stored(make, edit):
+    """So bronze-counts would catch a pipeline that let openpyxl change it."""
+    written = synthetic.cells()
+    plain_book, book = Workbook(make(written)), Workbook(edit(make(written)))
+    compare_keyed("written cells", written, book.cells())
+    assert book.factors() == plain_book.factors()
+
+
+def test_the_oracle_does_not_take_a_link_for_an_id(make):
+    path = linked(make(drop((FACTORS, 10, "A"))(synthetic.cells())), "A10")
+    with pytest.raises(BadRow, match="row 10 has no ID"):
+        Workbook(path).factors()
+
+
+def test_a_merge_that_hides_nothing_and_a_linked_value_read_normally(make):
+    written = synthetic.cells()
+    path = linked(merged(make(written), "J9:K9"), "J7")
+    compare_keyed("written cells", written, decoded(melt(path)))
+
+
+# ---------------------------------------------------------------- where the table ends
+def test_a_last_row_with_no_id_is_quarantined(make):
+    """The row still holds a factor, so losing its ID must not lose the row."""
+    path = make(drop((FACTORS, 10, "A"))(synthetic.cells()))
+    parsed = parsing.parse_release(melt(path))
+    assert [(p["row"], broken_rules(p)) for p in parsed] == [
+        (7, []), (8, []), (9, []), (10, ["id_present"])]
+    with pytest.raises(BadRow, match="row 10 has no ID"):
+        Workbook(path).factors()
+
+
+def test_a_middle_row_with_no_id_is_refused_by_the_oracle(make):
+    path = make(drop((FACTORS, 8, "A"))(synthetic.cells()))
+    assert broken_rules(factor(path, 8)) == ["id_present"]
+    with pytest.raises(BadRow, match="row 8 has no ID"):
+        Workbook(path).factors()
+
+
+@pytest.mark.parametrize("column", ["A", "B", "J"])
+def test_the_end_marker_is_not_a_factor(make, column):
+    path = make({**synthetic.cells(end=False), (FACTORS, 12, column): "END"})
+    ids = [row[0] for row in synthetic.ROWS]
+    parsed = parsing.parse_release(melt(path))
+    assert [p["id"] for p in parsed] == ids
+    assert list(Workbook(path).factors()) == ids
+
+
+def test_a_factor_whose_id_is_end_is_kept(make):
+    path = make({**synthetic.cells(), (FACTORS, 10, "A"): "END"})
+    assert [p["id"] for p in parsing.parse_release(melt(path))][-1] == "END"
+    assert list(Workbook(path).factors())[-1] == "END"
+
+
+def test_a_factor_below_the_end_marker_is_kept(make):
+    """The marker is skipped, not obeyed: stopping there would lose the factor under it."""
+    written = synthetic.cells(end=False)
+    late = {(s, r + 1 if (s, r) == (FACTORS, 10) else r, c): v for (s, r, c), v in written.items()}
+    path = make({**late, (FACTORS, 10, "B"): "END"})
+    assert [p["row"] for p in parsing.parse_release(melt(path))] == [7, 8, 9, 11]
+    assert [f.row for f in Workbook(path).factors().values()] == [7, 8, 9, 11]
+
+
+def test_a_stray_cell_far_below_adds_one_bad_row(make):
+    """It is quarantined itself, without the empty rows above it."""
+    parsed = parsing.parse_release(melt(make(put(J5000="stray")(synthetic.cells()))))
+    assert [p["row"] for p in parsed] == [7, 8, 9, 10, 5000]
+    assert "id_present" in broken_rules(parsed[-1])
+
+
+def test_a_column_with_a_number_for_a_header_is_part_of_the_table(make):
+    path = make(put(K6=2025, K12="left over")(synthetic.cells()))
+    assert [p["row"] for p in parsing.parse_release(melt(path))] == [7, 8, 9, 10, 12]
+    with pytest.raises(BadRow, match="row 12 has no ID"):
+        Workbook(path).factors()
+
+
+def test_a_note_outside_the_table_is_not_a_row(make):
+    """Column AB, row 300 has no header, so it cannot belong to a factor."""
+    path = make()
+    assert typed(melt(path))[FACTORS, 300, "AB"] == ("text", "far away")
+    assert max(p["row"] for p in parsing.parse_release(melt(path))) == 10
 
 
 # ---------------------------------------------------------------- refusals
@@ -466,10 +748,13 @@ def test_a_front_page_number_stored_as_text_is_refused(make, label, cells, text)
     (drop((FRONT, 22, "A")), "1 `Version:` labels"),
     (lambda w: {**w, (FRONT, 22, "B"): 2}, "`Version:` labels do not agree"),
     (only_header, "no factor rows"),
+    (drop(*[(FACTORS, r, "A") for r in range(7, 11)]), "no factor rows"),
+    (lambda w: {**only_header(w), (FACTORS, 7, "A"): "END"}, "no factor rows"),
 ], ids=["no factors sheet", "no front page", "empty factors sheet", "no ID header",
         "no UOM header", "no value header", "ID not in column A", "two columns alike",
         "two ID rows", "two value headers", "header year differs", "one Year label",
-        "one Version label", "Version labels differ", "no factor rows"])
+        "one Version label", "Version labels differ", "no factor rows", "no IDs at all",
+        "only END"])
 def test_a_misshapen_workbook_is_refused(make, change, message):
     path = make(change(synthetic.cells()))
     with pytest.raises(parsing.SourceError, match=message):

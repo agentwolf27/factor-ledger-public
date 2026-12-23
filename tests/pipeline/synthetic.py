@@ -95,8 +95,13 @@ def rewrite(path: Path, part: str, change) -> Path:
 
 def substitute(path: Path, part: str, pattern: str, replacement: str) -> Path:
     """One regex replacement in one part, failing if it did not happen."""
+    return substitute_match(path, part, pattern, lambda _: replacement)
+
+
+def substitute_match(path: Path, part: str, pattern: str, change_match) -> Path:
+    """As `substitute`, with the replacement worked out from the match."""
     def change(data: bytes) -> bytes:
-        text, count = re.subn(pattern, lambda _: replacement, data.decode("utf-8"), flags=re.S)
+        text, count = re.subn(pattern, change_match, data.decode("utf-8"), flags=re.S)
         assert count == 1, f"{pattern!r} matched {count} times in {part}"
         return text.encode("utf-8")
 
