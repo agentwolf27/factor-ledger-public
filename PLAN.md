@@ -734,3 +734,256 @@ nothing is ticked against work that has not been argued.
 
 Part one is 8 checked outcomes and 1 plain-words outcome, about 7 days plus a buffer day, and four
 posts. Part two gets its own argument — starting from this file's history, not from scratch.
+
+## Options considered
+For part two, 2026-12-23. Four frames (manager, reader, tester, data engineer) sketched twelve
+options without seeing each other, and one critic read them all. **Not frozen, and nothing here is
+built.** Part one above stays frozen as signed.
+
+**What the two files hold.** Counted again on 2026-12-23 from the workbooks with openpyxl, using
+nothing from `src/pipeline`: 8,740 IDs in each release, the same set. 2,884 revised, 6 filled,
+4,145 unchanged, 1,705 blank in both, none added, removed, emptied or with a changed unit. 1,962
+have different descriptions, 942 of those also revised.
+
+**The options, in four clusters**
+- **Compare the two releases (recommended, first and alone).** One gold table, `gold_factor_changes`,
+  read straight from silver, and one README answer. It answers the question in "Why" and keeps no
+  state, so a mistake is fixed by rebuilding it.
+- **History first, with changes read from it.** SCD Type 2 through AUTO CDC FROM SNAPSHOT, then gold
+  on top. Rejected as the first step: silver already keeps both releases, so nothing is lost by
+  waiting, and the simple answer would inherit any mistake in the untested feature. It gets its own
+  freeze, opened by a spike on whether the snapshot flow can read a table of the same pipeline.
+- **Machinery first.** The job, the bundle and a registry of incoming files. Rejected for now: the
+  files change once a year and are uploaded by hand, there is no third file to accept, and binding
+  the bundle puts the only working pipeline at risk.
+- **Stop at part one.** Rejected: honest and free, but the README's main question stays unanswered.
+
+**Smaller choices rejected**
+- Only the changed rows: a row lost by a bug would look the same as an unchanged one.
+- Columns named for 2025 and 2026: a third release would force a new table shape.
+- A summary by category first: it cannot be checked without the rows beneath it.
+- A percentage column: a change from zero has none. The README query can work it out.
+- A history view made with window functions: a second history to retire later.
+
+**Traps the critic named, each checked in the files or the code**
+- "The known-bad test covers it." It feeds three generic rows to each comparison and never goes
+  through the code that builds the rows, so a broken builder would still pass.
+- "Real data is the best test." Every ID sits on the same row in both files, so a join on row number
+  would pass, and added, removed, emptied and unit-changed never occur. The fixture must hold them.
+- "A stale release fails the update." Out of scope says so, but only `tests/unit/test_parse.py`
+  calls `assert_newer_release`; the pipeline does not. Uploading 2026 v1.0 would add a third release.
+- "A fresh update ran the current code." The check compares times only. An update run without
+  uploading the new code would pass on the old code.
+- "Update, then merge." A rebase merge gives the code a new commit time and makes the live checks
+  stale. Merge first, then run the updates.
+- "Same ID, same activity." `27_306_3135_4_1` went from "All artics" to "Average refrigerated
+  artics" and its value changed too, so a revised row must show whether its description moved.
+- "2,884 activities changed." They are rows: 1,261 are `kg CO2e`, 1,222 are single gases and 401 are
+  kWh.
+- "6.9 to 0 was emptied." The cell holds the number 0, so it is revised. The files do not say
+  whether the publisher meant it.
+
+### draft · part two
+
+**What would be built.** `gold_factor_changes`, one row per publisher, ID, earlier release and later
+release: 8,740 rows today. Each row has one change state, a flag for a changed description, and both
+versions of the value, cell state, unit, GHG unit, source file hash and source row. Scope, Level 1–4
+and Column Text come from the later release, or the earlier one where the ID was removed.
+
+**Change states, first match wins:** `added`, `removed`, `unit_changed`, `blank_both`, `filled`,
+`emptied`, `revised`, `unchanged`. Values compare as exact float64 with no tolerance, and null is
+compared as null. The description flag is separate, and null for an added or removed ID.
+
+**Which releases are compared.** Each publisher's releases in order of the release integer, each
+with the one just before it. Never by the order files arrived. Two files for one release are out of
+scope, and the check rejects a repeated key.
+
+**One text for the rule.** The SQL is a single string that Spark runs in the pipeline and sqlite
+runs in the tests, as `RULES` already is.
+
+**Steps, each with a place to stop**
+1. Decide the table's name, key, states and release rule in DECISIONS.md. Nothing is built yet.
+2. SQL, a hand-typed fixture, the check and its known-bad cases on a branch. `dev` is unchanged.
+3. The table and its fixture table in `src/pipeline/ledger.py`, merged as one batch.
+4. Vishrut logs in, the code is uploaded, two updates run, then every live check.
+5. The README gets the counts, one query and the attribution the licence asks for.
+
+**Outcomes proposed, as bullets until they are signed**
+- Every fixture row gets its hand-typed state, across three releases listed out of order, IDs on
+  different rows in each, every state, a removed ID that comes back, a number to 0 and 0 to a number,
+  a unit change alone and with a value change, a tiny revision, and a second publisher —
+  `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_changes.py`
+- All 8,740 live rows match openpyxl field by field: 2,884 revised, 6 filled, 4,145 unchanged, 1,705
+  blank in both, no other state, 1,962 with a changed description — `python scripts/verify.py changes`
+- `changes` has known-bad cases that alter the rows before they are built: a blank turned into 0, the
+  releases swapped, a row missing, and 6.9 to 0 called emptied —
+  `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py`
+- The three part-one checks still pass on the new code — `python scripts/verify.py bronze-counts`,
+  then `silver-provenance`, then `expectations`
+
+**Vishrut's to decide**
+- Does part two end after this table and the README? Recommended: yes, and history is argued next.
+- All 8,740 rows, or only the 2,890 that moved? Recommended: all. This replaces "nothing else" above.
+- Is a changed unit its own state? Recommended: yes, ahead of `revised`, because the two numbers no
+  longer measure the same thing.
+- Do the four owed posts come before this? Recommended: the first two before step 3.
+
+TURN: reader · part two
+
+### reader · part two · round 1
+I copied a factor from the 2025 file. I open this repo to learn whether it moved. My counts below are
+from both workbooks, read with openpyxl on 2026-12-23.
+
+1. **I cannot open the table.** `gold_factor_changes` lives in Vishrut's workspace. The README would
+   give me counts and a query I cannot run, and the spreadsheets are not in the repo. So "2,884
+   revised" tells me something moved, not whether mine did. **Change:** step 5 also commits the table
+   as one CSV, all 8,740 rows, with the DESNZ attribution beside it, and `changes` checks that file
+   against openpyxl too. The README links it first. If the CSV is refused, the README must say
+   plainly that you cannot look up a single factor here without your own workspace.
+2. **The table drops the words I would search for.** It keeps descriptions from the later release
+   only. For 1,962 IDs the 2025 description, with its units, matches no 2026 row at all. 1,854 of
+   those had a 2025 value, so somebody could have copied it. I search "HGV (all diesel)", find
+   nothing for my rigid lorry, and decide it was removed. It was renamed "HGV (non-refrigerated, all
+   diesel)". **Change:** keep both versions of Scope, Level 1–4 and Column Text, as the draft already
+   does for value and unit. The flag says the words moved. It does not say from what.
+3. **`unchanged` can hide a changed meaning.** 912 rows keep the same number under a different
+   description. If I filter on state alone, I read those as safe. **Change:** the README gives the 912
+   beside the 4,145, and its query shows the description flag next to the state.
+4. **The counts do not say how much.** 1,354 of the 2,884 moved by less than 1%, and only 4 by 50% or
+   more. UK electricity generated went from 0.177 to 0.13096, down 26%. Average petrol car per km went
+   from 0.16272 to 0.16152, down 0.7%. One total makes these look alike. **Change:** no percentage
+   column, as the draft says, but the README query works it out, sorts by it, and shows those two
+   rows as worked examples.
+5. **"Revised" sounds like a correction.** I would think my 2025 number had been wrong. This compares
+   two yearly editions, and the files do not say why a number moved. **Change:** call the state
+   `value_changed`, or keep `revised` and define it in one README sentence next to the counts.
+6. **I may hold a release that is not here.** Only 2025 v1 and 2026 v1.2 are loaded. Somebody who
+   copied from 2026 v1.0 gets no answer and will not know it. **Change:** the README names both
+   releases that way, not as `2025010` and `2026012`, and says 2026 v1.0 is not held.
+7. **A zero and a blank need words.** R511A (Kyoto products only) goes from 6.9 to 0, and I may copy
+   the 0. **Change:** the README names it, says the file does not explain it, and says `blank_both`
+   means DESNZ printed no number, not zero.
+
+**Agreed:** compare first, one row per ID with nothing left out, exact values, a separate description
+flag, no percentage column, and counting 6.9 to 0 as a changed value.
+
+**Vishrut's to decide, from this seat**
+- End after this table and the README? Yes, if the CSV is part of it. History adds nothing for me yet.
+- All rows or 2,890? All. If mine is missing, I cannot tell "unchanged" from "not covered".
+- A changed unit as its own state? Yes. It is the change most likely to break my calculator.
+- Posts first? No view. They change nothing I can find in the repo.
+- Not checked: how GitHub shows a CSV this size, and what DESNZ says outside the two files.
+
+TURN: data engineer · part two
+
+### data engineer · part two · round 1
+Checked on 2026-12-23: a trial query on 29 made-up rows gave the same 20 results in sqlite 3.45.3 and
+local Spark 4.1.1. Counts below come from both workbooks. Nothing ran on Databricks.
+
+1. **A repeated key gives a wrong table, not an error.** Silver has no rule for one row per
+   publisher, release and ID. Two files for one release gave me two rows for one ID, one `unchanged`
+   and one `value_changed`. The check sees that only when somebody runs it. **Change:** the SQL counts
+   copies per key on each side, and `@dp.expect_or_fail` requires 1. A corrected file with the same
+   version then stops the update; one with a higher version is a new release.
+2. **`removed` can be false.** Silver drops a row that breaks a rule. If a later file holds text in a
+   value cell, that ID leaves silver and gold calls it `removed`, though the file still has it.
+   **Change:** `changes` fails if `silver_quarantine` holds any row for a compared release.
+3. **Spark is never tested on four of the states.** Live data has no added, removed, emptied or
+   unit-changed row, and the fixture outcome runs only in sqlite. **Change:** `changes` also compares
+   a live `fixture_changes` table with the hand-typed states.
+4. **Pair releases, not rows.** `lag` over each ID would compare 2025 with 2027 when an ID skips 2026,
+   and lose the removal and the return. **Change:** pair neighbours in each publisher's list of distinct
+   releases, then join both sides on publisher, release and ID. One release gives zero rows, three give
+   two pairs, publishers never mix. The draft's key is right: publisher, ID, earlier and later release.
+5. **A late older file rewrites the answer.** Loading 2026 v1.0 replaces the 2025 to 2026 v1.2 pair
+   with two others, and the README counts vanish. **Change:** `changes` requires exactly one pair,
+   2025010 to 2026012. Three releases stay fixture-only: part one's checks accept only these two.
+6. **`unit_changed` is too early in the order.** It would hide a cell that went from blank to a number.
+   **Change:** put it after `emptied` and before `revised`, where there are always two numbers.
+7. **One SQL string works, inside limits.** The table name must be a parameter. Use `IS DISTINCT FROM`
+   for descriptions: sqlite rejects `<=>`. sqlite accepts a missing GROUP BY and Spark does not, so a
+   green sqlite test does not prove Spark. The flag is 1 in sqlite and true in Spark, so the check must
+   convert it. Exact float comparison is safe: the smallest of the 2,884 moves is 5 parts in a million.
+8. **The steps can turn part one red.** One bad query can fail the whole update. After the merge, all
+   three live checks stay red until two updates finish. **Change:** before merging, run the SQL in local
+   Spark, upload the branch and do a validate-only update, which `verify.py` already ignores. `changes`
+   also compares the uploaded files with the commit. To go back, upload the previous commit's files.
+9. **Refresh and undo.** Gold keeps no state, so a repeat or a full refresh of it gives the same rows, if
+   it has no timestamp column. A full refresh of bronze rereads the volume, so a file no longer there is
+   lost: refresh gold alone. Hard to undo: the names, key and states once the README and CSV use them.
+
+**To the reader**
+- 1, CSV: accept, but not in step 5. A CSV commit counts as code and makes every live check stale. Build
+  it offline with the same SQL in step 2, merge it in step 3, and let `changes` check it as asked.
+- 2, both descriptions: accept. The flag can then be checked from the row itself.
+- 3, 6 and 7, the 912, the releases held, zero and blank: accept, README only. I also count 912.
+- 4, percentage: accept, with `nullif`. 176 rows are 0 in both files, and Spark stops on x / 0.
+- 5, the name: accept `value_changed`, in step 1. It is free now and costly later.
+
+**Vishrut's to decide, from this seat**
+- End after this table and README? Yes. History can come later. All rows? Yes: a gap then means a bug.
+- A changed unit as its own state? Yes, in the order in 6. Posts first? No step here depends on them.
+- Not checked: `expect_or_fail`, validate-only and refresh on this workspace, and the size of the CSV.
+
+TURN: tester · part two
+
+### tester · part two · round 1
+Checked on 2026-12-23: openpyxl gives the draft's four counts and 1,962. A trial SQL, in sqlite only,
+was then broken in 20 ways. Nothing ran on Databricks and nothing was added to the repo.
+
+1. **The live counts stay green on broken SQL.** On the two real files, 16 of the 20 broken versions gave
+   all 8,740 rows right: join on row number, inner join, unit never tested, rounding to 5 places, pairing
+   by arrival. A 37-row trial fixture caught all 20. **Change:** the fixture decides, live counts second.
+   Accept the data engineer's 3: `changes` also reads `fixture_changes`, or Spark is untested.
+2. **No check can tell which code the last update ran.** `fresh_updates` compares times. The data
+   engineer's file comparison (8) is not enough: update on old code, upload, check, and both pass.
+   **Change:** the pipeline hashes its own files as it runs and writes them to a small table, `code_ran`.
+   `changes` compares that with the commit and refuses an update that refreshed only some tables. Keep
+   the time check. Not checked: that Databricks rewrites `code_ran` whenever only a hash changes.
+3. **The known-bad outcome is green with nothing written.** I registered an empty `changes` check in
+   memory and every generic case passed. **Change:** name the new tests in the command. A missing name
+   exits 4; a deleted test in a whole-file command goes unseen. The same goes for the fixture outcome.
+4. **"Hand-typed" cannot be checked.** No command knows who typed a state. **Change:** Vishrut types them
+   from the rule list in DECISIONS.md, committed before the SQL exists. They log the file's sha256 in
+   PROGRESS.md and a test requires it. That shows later edits, not who typed: a task they read and sign.
+5. **The known-bad cases need changing.** Run them on the fixture through the real row builders, since
+   `data/raw/` is not in a clone. What each catches that no other does:
+   - blank turned into 0: a builder that fills nulls. Keep.
+   - values swapped under the right key: earlier and later crossed. Swapping the key too proves nothing.
+   - 6.9 to 0 called `emptied`: an expected side that treats 0 as blank and agrees with SQL that does too.
+   - row missing: nothing new, the generic case has it. Use the same key twice: no test covers `unique`.
+   - add each column altered alone: a column the builder forgot to compare. The likeliest silent gap.
+6. **The CSV and the table can drift.** Any later update or edit does it, and only a run shows it.
+   **Change:** accept the CSV, built in step 2 as the data engineer says, with its own offline command.
+   `changes` also compares it with the live rows, so one pass covers both at one moment. About 2.6 MB
+   without the file hashes. An empty field can mean null: neither file holds an empty text today.
+7. **README numbers have no check.** **Change:** `changes-csv` works out each count the README gives,
+   the reader's 912 and 1,354 included, and fails if the README differs. I did not recount those two.
+
+**To the others.** Reader 2 and 5: accept, both texts make the flag checkable. Data engineer 1: accept, but
+only the copy count is testable, not that the update stops. 2: today a dropped row already fails as
+`removed`; keep it for the clearer message. 4, 5 and 6: accept, each needs its own fixture row. 7: accept.
+
+**What I would sign** (`value_changed` is the draft's `revised`)
+- Each fixture row gets its typed state and flag, the 20 broken SQLs each fail, and the fixture's sha256 is in PROGRESS.md — `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_changes.py::test_typed_states tests/pipeline/test_changes.py::test_broken_sql_fails tests/pipeline/test_changes.py::test_fixture_is_signed`. Lies if the typed states share the SQL's mistake. No login.
+- On the committed code, live `fixture_changes` equals the typed states; `gold_factor_changes` equals openpyxl and the CSV in every column for 2025010 to 2026012 only: 2,884 `value_changed`, 6 `filled`, 4,145 `unchanged`, 1,705 `blank_both`, 1,962 flagged — `python scripts/verify.py changes`. Lies if `code_ran` is stale. Login.
+- `changes` and `changes-csv` fail, naming the key, on the five cases in 5 — `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py::test_changes_blank_to_zero tests/verify/test_known_bad.py::test_changes_values_swapped tests/verify/test_known_bad.py::test_changes_zero_is_not_emptied tests/verify/test_known_bad.py::test_changes_repeated_key tests/verify/test_known_bad.py::test_changes_each_column`. Lies if a case skips the builders. No login.
+- The committed CSV equals openpyxl in every column for 8,740 IDs, and the README's counts equal the CSV's — `python scripts/verify.py changes-csv`. Lies about the live table, which it never reads. No login, but needs `data/raw/`.
+- Part one still holds. Three commands cannot be one outcome, so re-run its three lines as they are worded: `python scripts/verify.py bronze-counts` (two updates), `python scripts/verify.py silver-provenance`, `python scripts/verify.py expectations`. They lie about which code ran, as in 2. Login.
+
+**Vishrut's to decide, from this seat.** End here? Yes, nothing above needs history. All rows? Yes, or a lost
+row looks unchanged. Unit as its own state? Yes, in the data engineer's order; only the fixture tests it.
+Posts first? No check depends on them, but take their numbers from a fresh pass: TASKS.md 2.6 and 2.7 are open.
+
+TURN: convener · part two
+
+### convener · part two · paused after round 1
+Paused on 2026-12-23, after one full round. The draft above has **not** been revised yet, nothing is
+frozen, and nothing is built. The three critics accept each other's points, with two limits from the
+tester: no test shows that a repeated key stops the update, and the quarantine check only gives a
+clearer message.
+
+- **Next step:** revise the draft with the accepted points, then ask each critic only for new objections.
+- **Checked by the convener:** the reader's 912 and 1,354, which the tester did not recount, came out the
+  same in a separate count of the two files. The tester's 20 broken SQLs were not rerun.
+- **Open:** whether Databricks rewrites `code_ran` when only a hash changes. It needs the login.

@@ -12,7 +12,11 @@ only when its VERIFY passes.
 
 | # | Task | Owner | VERIFY |
 |---|---|---|---|
-| 2.5 | Phase 2: D3 and D5 settled with the spike's evidence, part one ticked | claude | Read in DECISIONS.md |
+| 2.6 | Log the CLI back in; its sign-in has expired | Vishrut | `databricks current-user me -p factor-ledger` |
+| 2.7 | Two pipeline updates, then the live checks again: the last updates are older than the code commit on `dev` | claude, after 2.6 | `python scripts/verify.py bronze-counts` |
+| 2.8 | Decide PR 2: close it unmerged and keep its branch, as D5 replaced its design | Vishrut | Read on GitHub |
+| 2.9 | The tests run on a fresh clone and in GitHub's checks, without a login | claude | `python -m pytest --runxfail -p tests.verify.no_skip --ignore=tests/pipeline/test_against_oracle.py` |
+| 2.10 | Refuse a workbook where a merged range hides a value: openpyxl drops it, so it would read as blank. Neither release has one today | unassigned | Its test is named when it is built |
 | 3.1 | Phase 3: argue and freeze part two (SCD Type 2, what changed, job, bundle) | Vishrut | A `PLAN FROZEN` line for part two |
 | 3.2 | Phase 3: the gold "what changed" table, 2,884 revised and 6 filled | unassigned | Its command is named when part two is frozen |
 | 4.1 | Phase 4: the four posts, every number from a VERIFY | Vishrut | Read by Vishrut |
@@ -31,3 +35,4 @@ only when its VERIFY passes.
 | 2.2 | Phase 2: second update, then bronze | claude | `python scripts/verify.py bronze-counts` |
 | 2.3 | Phase 2: silver | claude | `python scripts/verify.py silver-provenance` |
 | 2.4 | Phase 2: expectations | claude | `python scripts/verify.py expectations` |
+| 2.5 | Phase 2: D3 and D5 settled with the spike's evidence, part one ticked | claude | Read in DECISIONS.md |
