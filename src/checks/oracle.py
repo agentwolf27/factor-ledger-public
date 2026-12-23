@@ -51,7 +51,10 @@ def value_state(value):
 def release_integer(year, version) -> int:
     """year × 1000 + version × 10, so releases sort. 2025 v1 -> 2025010, 2026 v1.2 -> 2026012."""
     v = Decimal(str(version))
-    if -v.as_tuple().exponent > 1:
+    exponent = v.as_tuple().exponent
+    if not isinstance(exponent, int):         # Decimal gives a letter for NaN and infinity
+        raise ValueError(f"version {version!r} is not a finite number")
+    if -exponent > 1:
         raise ValueError(f"version {version!r} has more than one decimal place")
     if v >= 100:
         raise ValueError(f"version {version!r} is 100 or more")

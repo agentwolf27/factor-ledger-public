@@ -46,6 +46,12 @@ def test_release_version_sort():
         release_integer(2026, 100)
 
 
+@pytest.mark.parametrize("version", ["NaN", "Infinity", float("nan"), float("-inf")])
+def test_a_version_that_is_not_a_finite_number_is_refused(version):
+    with pytest.raises(ValueError, match="is not a finite number"):
+        release_integer(2026, version)
+
+
 def test_stale_version_fails():
     """A release at or below the newest processed one fails, naming both integers."""
     with pytest.raises(StaleRelease) as caught:
