@@ -8,8 +8,9 @@ only when its VERIFY passes.
 | # | Task | Owner | VERIFY |
 |---|---|---|---|
 | 2.9 | The tests run on a fresh clone and in GitHub's checks, without a login. Built, in PR 3, waiting for its merge | claude | `python -m pytest --runxfail -p tests.verify.no_skip --ignore=tests/pipeline/test_against_oracle.py` |
-| 2.10 | Refuse a workbook where openpyxl reads a cell differently from the file: a merged range hides a value, or a link's address fills a blank cell. Neither release has one today | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
-| 2.11 | A last factor row with no ID is dropped without an error, and the oracle uses the same rule so it cannot notice. `END` in column A reads as a factor. Neither happens in today's files | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
+| 2.10 | Refuse a workbook where openpyxl reads a cell differently from the file: a merged range hides a value, or a link's address fills a blank cell. Neither release has one today. Built, in PR 5, waiting for its merge | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
+| 2.11 | A last factor row with no ID is dropped without an error, and the oracle uses the same rule so it cannot notice. `END` in column A reads as a factor. Neither happens in today's files. Built, in PR 5, waiting for its merge | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
+| 2.13 | The pipeline runs on local Spark without a login, and its tables agree with openpyxl. Built, in PR 6, waiting for its merge | claude | `python scripts/local_pipeline.py real` |
 
 ## Queued
 

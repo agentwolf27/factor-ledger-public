@@ -360,3 +360,40 @@ source files`.
 Evidence: GitHub's `pytest` check on PR 3: pass, 31s.
 Evidence: `/verify` over PLAN.md: 9 passed, 44 failed, 2 uncheckable. The failures are the checks that
 need the login, part two's unbuilt subcommands and outcomes a later draft replaced. No tick changed.
+
+## 2026-12-23 — claude, lead session: lost cells refused, and the pipeline runs without Databricks
+
+**Lost cells (2.10, 2.11) are PR 5 into `dev`**, stacked on PR 3 (`fix/lost-cells`, `867a112`). A workbook is
+now refused, instead of read wrongly, when a merged range hides a value, a link's address fills a blank
+cell, or a factor row has no ID. Neither release has any of these: both readers give the same cells and
+factors as before. Built by the lead on Opus 5.6, reviewed four times by Opus.
+
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip`: exit 0, `184 passed`, on `867a112`.
+Evidence: the same with `--ignore=tests/pipeline/test_against_oracle.py`: exit 0, `180 passed`, with lxml
+and without it.
+Evidence: 47 deliberate breakages of the new code: 47 caught.
+Evidence: real files, old code against new: 76,124 and 76,130 cells, 8,740 factors each, identical.
+Evidence: GitHub's `pytest` check on PR 5: pass.
+
+**The pipeline without Databricks (2.13) is PR 6 into `dev`**, stacked on PR 5 (`test/local-pipeline`,
+`3813c33`). `scripts/local_pipeline.py` runs `ledger.py` unchanged on local Spark and checks its tables
+against openpyxl. `verify.py` now refuses three wrong inputs it used to pass. Built by an Opus helper,
+fixed by the lead on Opus 5.6, reviewed twice by Opus. The second round of fixes, which tighten the local
+checks, was tested by breakages and had no third review.
+
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip --ignore=tests/spark`: exit 0, `271 passed`.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/spark` on Spark 4.1.1: exit 0,
+`25 passed`, and the same with numpy, pandas and pyarrow hidden.
+Evidence: `python scripts/local_pipeline.py real`: exit 0, `PASSED real`; 76,124 then 76,130 new cells,
+8,740 factors and 131,100 silver fields a release, 0 missing, 0 extra, 0 differing.
+Evidence: GitHub's `pytest` check on PR 6: pass. Its new `spark` check was still running when this was written.
+
+**Gotcha:** Spark's own file sink skips a batch number it has already written, so a refresh with a lost
+checkpoint looked as if it added nothing. The local run now appends each batch itself.
+
+**Not run, needs the Databricks login:** `databricks current-user me -p factor-ledger`, and
+`python scripts/verify.py` with `sources`, `first-table`, `bronze-counts`, `silver-provenance` and
+`expectations`. The changed code has not run on Databricks.
+
+**Limit:** some malformed files that Excel does not write are still read without a complaint, because both
+readers agree on them. PR 5 lists them.
