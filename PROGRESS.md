@@ -500,3 +500,32 @@ live 0 in each; types and file names the same.
 
 PLAN.md: no tick changed. The five ticked outcomes that need the sign-in, last passed on 2026-12-02, passed
 again today.
+
+## 2026-12-24 — claude, lead session: a number too large to hold is a bad row, not an infinity
+
+**A value such as `1E+999` reached silver as infinity, and nothing caught it.** The pipeline and the
+independent check both read it that way, so they agreed on a wrong answer. It is now a bad row and goes to
+quarantine under the rule that already catches text in a value cell. D7 proposes this. Neither release has
+such a value, so today's tables do not change. On branch `fix/infinite-values`, not pushed.
+
+Found by feeding the reader odd numbers. Breaking `parsing.py` on purpose also showed two refusals with no
+test: a third `Year:` label, and two `Year:` labels with no number beside them. Both were already refused;
+now both are tested. Built by an Opus helper, reviewed by a second one, which found no code problem; the lead
+(Opus 5.6) took its two wording suggestions, and those were not reviewed again.
+
+Evidence: the new tests on the old code: 7 failed, 133 passed; all 7 are the oversized numbers.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip`: exit 0, `306 passed`, local Spark included.
+Evidence: `python scripts/local_pipeline.py synthetic`: exit 0, `PASSED synthetic`.
+Evidence: `python scripts/local_pipeline.py real`: exit 0, `PASSED real`; `factors: expected 8740, actual
+8740` for each release, quarantined rows 0.
+Evidence: after the last edit, a docstring, the tests without Spark or the real files: exit 0, `277 passed`.
+Evidence: 63 deliberate breaks of `parsing.py`, by a script not in the repo: 61 caught. The two not caught
+remove a second guard behind a check that already refuses the file.
+
+Not done: no spreadsheet with such a value was run through Spark, and nothing ran on the live pipeline.
+Merging this makes `bronze-counts` fail until the new `parsing.py` is uploaded and the pipeline has run twice
+more, because that check wants two updates after the last code commit.
+
+A slip: loading the `/verify` skill started every check in PLAN.md at once, in the main checkout. For about
+two minutes that ran tests without the shared lock and read-only checks against Databricks. It was stopped
+before it reported anything. It starts no pipeline update and changed no project file.

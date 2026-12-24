@@ -164,12 +164,32 @@ def test_time_and_duration_cells_are_refused(make, value):
     ("9007199254740993", 9007199254740993),       # 2**53 + 1: bronze keeps it, float64 cannot
     ("0.30000000000000004", 0.30000000000000004),
     ("1e+300", 1e300),
+    ("1.7976931348623157E+308", 1.7976931348623157e308),       # the largest float64
     ("5e-324", 5e-324),
-], ids=["beyond 2^53", "17 digits", "huge", "tiny"])
+], ids=["beyond 2^53", "17 digits", "huge", "largest", "tiny"])
 def test_numbers_keep_every_digit(make, digits, number):
     path = synthetic.set_cell(make(), FACTORS_XML, "J7", f'<c r="J7"><v>{digits}</v></c>')
     assert typed(melt(path))[VALUE] == ("number", repr(number))
-    assert factor(path)["value"] == float(number)
+    assert (factor(path)["value"], factor(path)["cell_state"]) == (float(number), "number")
+    read = next(iter(Workbook(path).factors().values()))
+    assert (read.value, read.cell_state) == (float(number), "number")
+
+
+@pytest.mark.parametrize("digits, text", [
+    ("1E+999", "inf"),                            # openpyxl has already made it infinite
+    ("-1E+999", "-inf"),
+    ("9" * 400, "9" * 400),                       # an int, so bronze still has every digit
+], ids=["huge", "huge negative", "400 digits"])
+def test_a_number_beyond_float64_is_quarantinable(make, digits, text):
+    """Silver would hold it as infinity, which no factor is."""
+    path = synthetic.set_cell(make(), FACTORS_XML, "J7", f'<c r="J7"><v>{digits}</v></c>')
+    assert typed(melt(path))[VALUE] == ("number", text)
+    bad = factor(path)
+    assert (bad["value"], bad["cell_state"], bad["value_type"], bad["value_text"]) == (
+        None, None, "number", text)
+    assert broken_rules(bad) == ["value_is_number_or_blank"]
+    with pytest.raises(BadRow, match="beyond float64"):
+        Workbook(path).factors()
 
 
 def test_odd_text_reaches_silver_exactly(make):
@@ -746,6 +766,8 @@ def test_a_front_page_number_stored_as_text_is_refused(make, label, cells, text)
     (put(J6="GHG Conversion Factor 2024"), "`Year:` says 2025"),
     (drop((FRONT, 21, "A")), "1 `Year:` labels"),
     (drop((FRONT, 22, "A")), "1 `Version:` labels"),
+    (lambda w: {**w, (FRONT, 30, "A"): "Year:", (FRONT, 30, "B"): 2025}, "3 `Year:` labels"),
+    (drop((FRONT, 5, "D"), (FRONT, 21, "B")), "`Year:` labels do not agree on one number"),
     (lambda w: {**w, (FRONT, 22, "B"): 2}, "`Version:` labels do not agree"),
     (only_header, "no factor rows"),
     (drop(*[(FACTORS, r, "A") for r in range(7, 11)]), "no factor rows"),
@@ -753,7 +775,8 @@ def test_a_front_page_number_stored_as_text_is_refused(make, label, cells, text)
 ], ids=["no factors sheet", "no front page", "empty factors sheet", "no ID header",
         "no UOM header", "no value header", "ID not in column A", "two columns alike",
         "two ID rows", "two value headers", "header year differs", "one Year label",
-        "one Version label", "Version labels differ", "no factor rows", "no IDs at all",
+        "one Version label", "three Year labels that agree", "nothing beside either Year label",
+        "Version labels differ", "no factor rows", "no IDs at all",
         "only END"])
 def test_a_misshapen_workbook_is_refused(make, change, message):
     path = make(change(synthetic.cells()))
