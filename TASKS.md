@@ -7,6 +7,7 @@ only when its VERIFY passes.
 
 | # | Task | Owner | VERIFY |
 |---|---|---|---|
+| 2.17 | Read characters an xlsx file stores as codes, such as `_x000D_`, as the characters, and refuse a file where a code cannot be told from plain text. Neither release has one in a cell. Built and reviewed on `fix/escaped-text`; waits for its PR | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
 
 ## Queued
 

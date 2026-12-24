@@ -25,6 +25,7 @@ FRONT_SHEET = "Front page"
 VALUE_HEADER_PREFIX = "GHG Conversion Factor "
 PUBLISHER = "DESNZ"
 FORMULA_TAG = re.compile(rb"<(?:[^\s<>/:]+:)?f[\s/>]")   # `<f>` in a part's XML, prefixed or not
+ESCAPED = re.compile("_x([0-9A-Fa-f]{4})_")       # how the file stores a carriage return, say
 NUMBER, BLANK = "number", "blank"                 # the two cell states, D2
 END = "END"                                       # alone in its row, it closes the table
 
@@ -68,6 +69,19 @@ def encode(value) -> tuple[str, str]:
     raise SourceError(f"a cell holds a {type(value).__name__}, which bronze has no type for")
 
 
+def _decode(text: str) -> str:
+    """Turn each `_x000D_` back into the character it stands for. Half a surrogate pair fails."""
+    if not ESCAPED.search(text):
+        return text
+    text = ESCAPED.sub(lambda code: chr(int(code[1], 16)), text)
+    return text.encode("utf-16", "surrogatepass").decode("utf-16")
+
+
+def _read_cell(cell) -> tuple[str, str]:
+    value_type, value = encode(cell.value)
+    return value_type, _decode(value) if value_type == "text" else value
+
+
 def melt(content: bytes) -> list[dict]:
     """Every non-empty cell of every sheet, with its position."""
     import openpyxl                               # on a worker, from the pipeline's environment
@@ -82,7 +96,7 @@ def melt(content: bytes) -> list[dict]:
     # paired by position: openpyxl renames a sheet whose name repeats, but not in read-only mode
     for sheet, kept in zip(workbook.worksheets, stored, strict=True):
         # the cells it holds: iter_rows would make every one between them, gigabytes for a far one
-        read = {(cell.row, cell.column): encode(cell.value)
+        read = {(cell.row, cell.column): _read_cell(cell)
                 for cell in sheet._cells.values() if cell.value is not None}
         _refuse_changed_cells(sheet.title, kept, read)
         out += [{"sheet": sheet.title, "row": row, "column": _letters(column),
@@ -94,19 +108,38 @@ def melt(content: bytes) -> list[dict]:
 def _stored_cells(content: bytes) -> list[dict]:
     """Each sheet's non-empty cells as the file holds them, which only read-only mode gives."""
     from openpyxl.reader.excel import ExcelReader
+    from openpyxl.xml.constants import SHARED_STRINGS, SHEET_MAIN_NS
 
     reader = ExcelReader(io.BytesIO(content), data_only=True, read_only=True)
     reader.read()                                 # what load_workbook does, keeping the list
     listed, loaded = len(reader.parser.sheets), len(reader.wb.sheetnames)
     if listed != loaded:                          # it skips a sheet whose file it cannot find
         raise SourceError(f"the file lists {listed} sheets and openpyxl loads {loaded}")
+    table = reader.package.find(SHARED_STRINGS)
+    if table is not None:
+        shared = ElementTree.fromstring(reader.archive.read(table.PartName[1:]))
+        for entry in shared.iter(f"{{{SHEET_MAIN_NS}}}si"):
+            # it drops this from shared text, where it marks a `_x000D_` that is not a code
+            if "x005F_" in _refuse_split_codes(entry, "the shared text"):
+                raise SourceError("the shared text holds x005F_, which openpyxl drops, so plain "
+                                  "text could be read as a code")
     out = []
     for sheet in reader.wb.worksheets:
         _refuse_disorder(sheet)
         sheet.reset_dimensions()                  # the file's own dimension tag can be wrong
-        out.append({(cell.row, cell.column): encode(cell.value)
+        out.append({(cell.row, cell.column): _read_cell(cell)
                     for row in sheet.iter_rows() for cell in row if cell.value is not None})
     return out
+
+
+def _refuse_split_codes(entry, place: str) -> str:
+    """The entry's text as openpyxl joins it. Fail if only the joining of its runs makes a code."""
+    # `{*}` as openpyxl reads these in any namespace
+    runs = [t.text or "" for path in ("{*}t", "{*}r/{*}t") for t in entry.iterfind(path)]
+    joined = "".join(runs)
+    if _decode(joined) != "".join(map(_decode, runs)):
+        raise SourceError(f"{place} holds {joined!r} in pieces that only make a code when joined")
+    return joined
 
 
 def _refuse_disorder(sheet) -> None:
@@ -136,6 +169,8 @@ def _refuse_disorder(sheet) -> None:
                 if spot[0] != row or spot[1] <= last_column:
                     refuse(f"!{_letters(spot[1])}{spot[0]}")
                 last_column = spot[1]
+                for entry in cell.iterfind(f"{{{SHEET_MAIN_NS}}}is"):
+                    _refuse_split_codes(entry, f"{sheet.title}!{_letters(spot[1])}{spot[0]}")
             last_row = row
             element.clear()
     if element.tag != f"{{{SHEET_MAIN_NS}}}worksheet":       # the root, which ends last

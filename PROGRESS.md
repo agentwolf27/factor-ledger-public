@@ -500,3 +500,36 @@ live 0 in each; types and file names the same.
 
 PLAN.md: no tick changed. The five ticked outcomes that need the sign-in, last passed on 2026-12-02, passed
 again today.
+
+## 2026-12-24 — claude, lead session: characters a spreadsheet stores as codes are read as characters
+
+**An xlsx file stores some characters as a code: a carriage return in a cell is written `_x000D_`. Both
+readers kept the code as text, so a unit such as `tonnes` plus a carriage return reached silver as
+`tonnes_x000D_`, and the independent check agreed.** Both now turn a code back into its character. A file
+that means the plain text `_x000D_` marks it with `x005F_`, but openpyxl deletes that mark from shared text,
+so what is left could be either. Both readers now refuse such a file, and text whose pieces make a code only
+when joined. Half of a two-code character is refused too. In neither release does a cell hold a code; they
+occur only in page headers, which nothing here reads. On branch `fix/escaped-text`, from `dev`; it does not
+need PR 9.
+
+Built by the lead on Opus 5.6. A fresh Opus helper found that text in several pieces, a mark written another
+way, and two-code characters were still read wrongly. After those
+were fixed, a second fresh Opus helper found nothing to block it. Three of its small points were then taken
+(text in an unexpected XML namespace, and how each reader finds the shared text). A third
+fresh Opus helper read those last edits and found nothing to block them. The code is as that helper read it.
+
+Evidence: the new tests on `dev`'s code (`b38e3cd`): 24 failed, 3 passed.
+Evidence: the same tests on the fix: 27 passed.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip`: exit 0, `323 passed`, local Spark included.
+Evidence: `python scripts/local_pipeline.py synthetic`: exit 0, `PASSED synthetic`.
+Evidence: `python scripts/local_pipeline.py real`: exit 0, `PASSED real`; 8,740 factors
+per release, 0 missing, extra or differing, 0 rows quarantined.
+Evidence: both readers, old and new, on both real files, by a script not in the repo: 76,124 and 76,130
+cells, all the same.
+
+Not done: nothing ran on Databricks. Codes in a sheet name are still kept as text by both readers.
+A file that breaks the xlsx format, such as one with two text elements in a single piece, can still be read
+wrongly by both without an error. Two of the last edits have no test of their own: shared text nested deeper
+than usual, and a second part with a similar type. A file is refused whole even if the marked text is in a cell the
+pipeline does not use. Merging this makes `bronze-counts` fail until the new `parsing.py` is uploaded and the
+pipeline has run twice more.
