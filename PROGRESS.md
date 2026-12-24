@@ -453,3 +453,50 @@ After the sign-in, `bronze-counts` also needs two new pipeline updates, and `sil
 `expectations` need one (2.7).
 
 **Still Vishrut's to decide:** part two (3.1), closing PR 2 (2.8) and the duplicate-ID rule (2.12).
+
+## 2026-12-24 — claude, lead session: `dev`'s code is live, and the live tables match it
+
+**The live tables hold what the code on `dev` produces.** Vishrut signed the Databricks CLI back in. The
+pipeline then ran twice on the pipeline code from `dev` (`dd78700`; `8c63e76` changed only house files). All
+five live checks pass, and 2.6 and 2.7 move to Done. Run by the lead on Opus 5.6.
+
+**One part of that code has not run on Databricks: the spreadsheet reader.** Bronze takes in each file once,
+and it read both on 2026-12-02 with the older code. Neither update added to it. Its cells are the same as
+those `dev`'s reader gives on this Mac, but the reader's new refusals (merged ranges, links, unsaved
+formulas, cells out of order) have run only on this Mac and in GitHub's checks. A full refresh would run the
+new reader on both files, though neither should trigger a refusal. None was done; 2.14 holds that decision.
+
+What changed in the workspace: `parsing.py` was the only file that differed, still at its 2026-12-02 version
+(`a1d9341`). It was replaced with `dev`'s, and the folder read back the same as `dev`. The pipeline's
+settings already matched `pipeline.json`. No job, pipeline or table was created or deleted, and no full
+refresh was run. An Opus reviewer compared this entry with the raw output; the lead fixed what it raised.
+
+Evidence (2.6): `databricks current-user me -p factor-ledger`: exit 0.
+Evidence: `python scripts/verify.py sources`: exit 0 before the upload and the updates, and again after;
+`expected 2 rows, actual 2; missing 0, extra 0, differing 0`.
+Evidence: `databricks pipelines get-update`: `d6c14941-cd45-4ab6-b3d9-b38f43f813fd` COMPLETED, then
+`187a3df2-22f5-4db2-84eb-6973d46646cc` COMPLETED, one after the other, no WARN or ERROR event in either. In
+both, the event log plans `silver_factors`, `silver_quarantine` and `fixture_parsed` as `COMPLETE_RECOMPUTE`,
+and `fixture_silver` and `fixture_quarantine` as `ROW_BASED`.
+Evidence: `DESCRIBE HISTORY` of `bronze_cells`, after both: newest version is 2, `STREAMING UPDATE`,
+2026-12-02.
+Evidence (2.7): `python scripts/verify.py bronze-counts`: exit 0, `2 completed since the last code commit, 2
+needed`; `expected 76124 rows, actual 76124`; `expected 76130 rows, actual 76130`; missing 0, extra 0,
+differing 0.
+Evidence: `python scripts/verify.py silver-provenance`: exit 0, `factors: expected 8740, actual 8740` and
+`expected 131100 rows, actual 131100` for each release; missing 0, extra 0, differing 0.
+Evidence: `python scripts/verify.py expectations`: exit 0, `10 rows, 3 seeded bad`; `expected 27 rows,
+actual 27; missing 0, extra 0, differing 0`.
+Evidence: `python scripts/verify.py first-table`: exit 0, `expected 8740 rows, actual 8740; missing 0, extra
+0, differing 0`; `rows changed by the UPDATE: 1`.
+
+**Against local Spark: no difference.** A throwaway script, not in the repo, built all six tables on local
+Spark from the same `ledger.py`, using the parts of `scripts/local_pipeline.py`. It compared every row and
+column with the live tables, and the column types and file names. The folder part of `file` was left out, as
+it differs by design. Column order and table comments were not compared.
+Evidence: that script: exit 0. Rows, local and live: `bronze_cells` 152,254, `silver_factors` 17,480,
+`silver_quarantine` 0, `fixture_parsed` 10, `fixture_silver` 7, `fixture_quarantine` 3; only local 0 and only
+live 0 in each; types and file names the same.
+
+PLAN.md: no tick changed. The five ticked outcomes that need the sign-in, last passed on 2026-12-02, passed
+again today.
