@@ -397,3 +397,59 @@ checkpoint looked as if it added nothing. The local run now appends each batch i
 
 **Limit:** some malformed files that Excel does not write are still read without a complaint, because both
 readers agree on them. PR 5 lists them.
+
+## 2026-12-24 — claude, lead session: four merged tasks checked and moved to Done
+
+**PRs 3, 4, 5 and 6 are merged into `dev`** (now `dd78700`), all on 2026-12-23. The checks below ran on
+that commit, on this Mac, without the Databricks login. Run by the lead on Opus 5.6. An Opus reviewer compared this entry with the
+raw output; the lead then fixed the five points it raised.
+
+**Correction to the last entry of 2026-12-23:** it says GitHub's `spark` check on PR 6 was still running.
+It passed, in 1m26s. It also says a workbook is refused when a factor row has no ID. The pipeline
+quarantines that row and reads the rest; only the independent openpyxl check refuses the workbook.
+
+**2.9, 2.10, 2.11 and 2.13 moved to Done.** `python` here is an environment with Java, openpyxl 3.1.5,
+pytest 9.1.1 and pyspark 4.1.1. The 2.9 command now collects the Spark tests as well, so it needs that
+environment too. GitHub runs the Spark tests in their own check. 2.13 also reads the two spreadsheets in
+`data/raw/`, which are not in git.
+
+Evidence (2.9): `python -m pytest --runxfail -p tests.verify.no_skip --ignore=tests/pipeline/test_against_oracle.py`:
+exit 0, `292 passed, 4 warnings`.
+Evidence (2.10, 2.11): `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py`:
+exit 0, `122 passed, 1 warning`.
+Evidence (2.13): `python scripts/local_pipeline.py real`: exit 0, `PASSED real`; 76,124 then 76,130 new
+cells, 8,740 factors and 131,100 silver fields a release, 0 missing, 0 extra, 0 differing.
+Evidence: GitHub's `pytest` and `spark` checks on `dd78700`: both success.
+
+**PLAN.md: no tick changed.** All 9 outcomes under "Done looks like" were already ticked. The 48 unticked
+boxes all sit inside the four argued rounds, kept as the record of that argument. Some are older wordings
+of a signed outcome. Others were moved to part two or put out of scope. By line:
+
+| Can it be checked on this Mac now? | Boxes | Lines in PLAN.md |
+|---|---|---|
+| Yes, and its command exits 0 | 6 | 374, 433, 575, 576, 694, 696 |
+| No, waits for the Databricks sign-in: `sources`, `first-table`, `bronze-counts`, `silver-provenance`, `expectations` | 18 | 161, 165, 183, 186, 228, 276, 277, 278, 279, 284, 353, 431, 432, 541, 574, 692, 693, 695 |
+| No, its `verify.py` check was never built: `scd2`, `revision`, `changes`, `epa`, `epa-table1`, `excel-read`, `job-ui`, `refresh`, `lineage`, `ci` | 18 | 157, 159, 163, 167, 189, 192, 226, 280, 281, 283, 285, 286, 287, 288, 434, 507, 578, 633 |
+| No, its command names a test that does not exist | 3 | 282, 405, 502 |
+| No, it has no command | 3 | 435, 436, 522 |
+
+The six that pass stay unticked because the signed list already holds their final wording, ticked. Line
+694 also asks for `scd2` and `changes` cases, which do not exist, so its command passing does not prove it.
+
+Of the 9 ticked outcomes, the three that need no login passed again today: the EPA folder is ignored, the
+known-bad cases and the parsing tests. One is a recorded decision with no command. The other five need the
+sign-in, so their ticks still record 2026-12-02.
+
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip tests/verify/test_known_bad.py`: exit 0,
+`38 passed`.
+Evidence: the four named parsing tests, by the command on their ticked line: exit 0, `4 passed`.
+Evidence: `git check-ignore -q data/held/epa`: exit 0.
+Evidence: `databricks current-user me -p factor-ledger`: exit 1, `A new access token could not be retrieved
+because the refresh token is invalid`.
+
+**Not run, needs the sign-in (2.6):** `python scripts/verify.py` with `sources`, `first-table`,
+`bronze-counts`, `silver-provenance` and `expectations`. The merged code has not run on Databricks.
+After the sign-in, `bronze-counts` also needs two new pipeline updates, and `silver-provenance` and
+`expectations` need one (2.7).
+
+**Still Vishrut's to decide:** part two (3.1), closing PR 2 (2.8) and the duplicate-ID rule (2.12).
