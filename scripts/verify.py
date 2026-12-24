@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import re
 import subprocess
 import sys
@@ -355,13 +356,23 @@ SILVER_TEXT = ("id", "cell_state", "uom", "ghg_unit", "publisher", "gas", "gwp_b
 SILVER_COLUMNS = ("sheet", "row", "value_column", "release", "value", *SILVER_TEXT)
 
 
+def as_text(value):
+    """What silver's text column holds for a cell with a number or a boolean in it.
+
+    A number too large for a float has lost its digits, so it stays a number and fails the check.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return value
+    return str(value) if isinstance(value, (bool, int, float)) else value
+
+
 def silver_expected(row, book: Workbook) -> dict:
     out = {}
     for key, f in book.factors().items():
         fields = {
             "id": key, "cell_state": f.cell_state, "uom": f.uom, "ghg_unit": f.ghg_unit,
             "publisher": "DESNZ", "gas": None, "gwp_basis": None,
-            **dict(zip(SILVER_TEXT[-6:], f.descriptions)),
+            **dict(zip(SILVER_TEXT[-6:], map(as_text, f.descriptions))),
             "value": f.value, "release": row.release,
         }
         place = (row.sha256, "Factors by Category", f.row, book.value_column_letter)
