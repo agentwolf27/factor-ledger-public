@@ -14,6 +14,7 @@ import datetime as dt
 import io
 import itertools
 import json
+import math
 import re
 import zipfile
 from decimal import Decimal
@@ -225,7 +226,7 @@ def _beside(cells: dict, label: str) -> str:
 def parse_release(cells) -> list[dict]:
     """One file's bronze cells -> one row per factor, good or bad.
 
-    A bad row keeps what its value cell said (`value_text`, `value_type`) and has no cell state,
+    A bad row keeps its value cell as bronze has it (`value_text`, `value_type`) and no cell state,
     so a rule catches it. It is never turned into 0, and its null value never reaches silver.
     """
     sheets: dict[str, dict] = {}
@@ -275,11 +276,14 @@ def parse_release(cells) -> list[dict]:
 
         value_type, value_text = factors.get((row, value_column), (None, None))
         state = {None: BLANK, "number": NUMBER}.get(value_type)
+        value = float(value_text) if state == NUMBER else None
+        if value is not None and not math.isfinite(value):   # beyond float64, so a bad row
+            state = value = None
         out.append({
             "publisher": PUBLISHER,
             "release": release,
             "id": text(1),
-            "value": float(value_text) if state == NUMBER else None,
+            "value": value,
             "cell_state": state,
             "value_type": value_type,
             "value_text": value_text,

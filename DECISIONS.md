@@ -122,3 +122,18 @@ D3 stayed `proposed` with two things open. Neither is open now.
 
 **Alternative rejected:** remaking `first_table` without the column. That would replace the history
 its outcome is about, to tidy a table nothing reads.
+
+## D7 — A number float64 cannot hold is a bad row, not an infinity · proposed · claude · 2026-12-24
+
+D2 gives the state `number` to every value cell openpyxl reads as int or float. That includes `1E+999`,
+which openpyxl reads as infinity, and a whole number of 400 digits, which Python holds but a float64
+does not. Both reached silver as infinity, and no rule caught them. Proposed: such a cell is a bad row.
+It has no state and no value, and the existing rule `value_is_number_or_blank` quarantines it. D2's two
+states stay as they are, and so does bronze. Neither DESNZ release has such a cell.
+
+**Alternative rejected:** refusing the whole file. One bad value cell already quarantines its own row, as
+text does, and refusing the file would lose every good row in it.
+
+**Known limit:** for `1E+999`, bronze and quarantine show `inf`, because openpyxl has already dropped the
+text. For a 400-digit whole number, bronze keeps every digit, but `bronze-counts` stops with an
+OverflowError instead of naming the cell. It fails, so nothing wrong passes.

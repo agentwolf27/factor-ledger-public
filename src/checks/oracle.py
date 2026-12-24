@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import math
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -28,7 +29,7 @@ NUMBER, BLANK = "number", "blank"          # D2
 
 
 class BadRow(Exception):
-    """A row with no ID, or a value cell that is neither a number nor blank."""
+    """A row with no ID, or a value cell that is neither blank nor a number float64 can hold."""
 
 
 class StaleRelease(Exception):
@@ -47,7 +48,13 @@ def value_state(value):
     if isinstance(value, bool):
         raise BadRow(f"value cell holds a boolean ({value!r}), which is not a number")
     if isinstance(value, (int, float)):
-        return NUMBER, float(value)
+        try:
+            number = float(value)
+        except OverflowError:                # an int too large; openpyxl reads 1E+999 as inf
+            number = math.inf
+        if not math.isfinite(number):
+            raise BadRow(f"value cell holds a number beyond float64 ({value!r:.40})")
+        return NUMBER, number
     raise BadRow(f"value cell holds text ({value!r}); it is a bad row, not a zero and not a blank")
 
 

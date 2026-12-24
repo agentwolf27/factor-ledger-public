@@ -34,6 +34,15 @@ def test_text_value_is_bad_row():
     assert value_state(0.13096) == (NUMBER, 0.13096)
 
 
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), 10**400, -10**400],
+                         ids=["inf", "-inf", "401 digits", "-401 digits"])
+def test_a_number_beyond_float64_is_bad_row(value):
+    """It is a bad row, not an infinity. The largest float64 is the control."""
+    with pytest.raises(BadRow, match="beyond float64"):
+        value_state(value)
+    assert value_state(1.7976931348623157e308) == (NUMBER, 1.7976931348623157e308)
+
+
 def test_release_version_sort():
     """The release integer sorts, and refuses what it cannot tell apart."""
     assert release_integer(2025, 1) == 2025010       # the 2025 file states version 1

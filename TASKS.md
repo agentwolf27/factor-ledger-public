@@ -7,6 +7,7 @@ only when its VERIFY passes.
 
 | # | Task | Owner | VERIFY |
 |---|---|---|---|
+| 2.15 | Quarantine a factor value too large for a float64, such as `1E+999`, which used to reach silver as infinity with no rule broken. Neither release has one. Built and reviewed on `fix/infinite-values`; waits for its PR | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
 
 ## Queued
 
