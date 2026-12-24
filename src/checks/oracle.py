@@ -18,6 +18,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import openpyxl
+from openpyxl.utils.escape import unescape
+from openpyxl.xml.constants import SHARED_STRINGS
 
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"     # the sheet XML's tags
 FACTORS_SHEET = "Factors by Category"
@@ -37,7 +39,7 @@ class StaleRelease(Exception):
 
 class LabelError(Exception):
     """The workbook's own labels are missing, doubled or disagreeing: `Version:`, `Year:`, a
-    sheet's name or a cell's position."""
+    sheet's name, a cell's position or its text."""
 
 
 def value_state(value):
@@ -155,16 +157,49 @@ class Workbook:
         sheets: dict[str, dict] = {}
         book = openpyxl.load_workbook(self.path, data_only=True, read_only=True)
         self._assert_all_sheets(book)
+        self._assert_codes_kept(book)
         for sheet in book.worksheets:
             if sheet.title in sheets:
                 raise LabelError(f"{self.path.name}: two sheets are named {sheet.title!r}")
             self._assert_in_order(book, sheet)
             sheet.reset_dimensions()
-            sheets[sheet.title] = {(cell.row, cell.column): cell.value
+            sheets[sheet.title] = {(cell.row, cell.column): self._plain(cell.value)
                                    for row in sheet.iter_rows() for cell in row
                                    if cell.value is not None}
         book.close()
         return sheets
+
+    @staticmethod
+    def _plain(value):
+        """The file writes some characters as codes, `_x000D_` for one; openpyxl leaves them."""
+        if not isinstance(value, str) or unescape(value) == value:
+            return value
+        # a pair of codes can make one character, and half a pair makes none
+        return unescape(value).encode("utf-16", "surrogatepass").decode("utf-16")
+
+    @classmethod
+    def _assert_codes_kept(cls, book) -> None:
+        """openpyxl silently cuts `x005F_` from shared text, where it marks what is not a code."""
+        types = ElementTree.fromstring(book._archive.read("[Content_Types].xml"))
+        parts = [entry.get("PartName").lstrip("/") for entry in types if entry.get("PartName")
+                 and entry.get("ContentType") == SHARED_STRINGS]
+        for part in parts[:1]:                    # openpyxl reads the first and no other
+            for text in cls._whole_texts(ElementTree.fromstring(book._archive.read(part)), "si"):
+                if "x005F_" in text:
+                    raise LabelError("openpyxl drops the x005F_ in this file's shared text")
+
+    @classmethod
+    def _whole_texts(cls, root, tag: str) -> list[str]:
+        """Each text as openpyxl joins its runs. A code that only the joining makes is refused."""
+        texts = []
+        for item in root.iter(MAIN + tag):
+            holders = [item, *item.findall("{*}r")]        # openpyxl takes any namespace
+            pieces = [t.text or "" for holder in holders for t in holder.findall("{*}t")]
+            texts.append("".join(pieces))
+            if cls._plain(texts[-1]) != "".join(cls._plain(piece) for piece in pieces):
+                raise LabelError(f"{texts[-1]!r} is stored in pieces that only make a code when "
+                                 "joined")
+        return texts
 
     @staticmethod
     def _assert_all_sheets(book) -> None:
@@ -177,8 +212,8 @@ class Workbook:
             raise LabelError(f"the file lists {listed} sheets and openpyxl loads "
                              f"{len(book.sheetnames)}")
 
-    @staticmethod
-    def _assert_in_order(book, sheet) -> None:
+    @classmethod
+    def _assert_in_order(cls, book, sheet) -> None:
         """openpyxl silently drops a cell listed out of order, and keeps one of two at one place.
 
         It also reads a formula with no saved value as a blank.
@@ -187,6 +222,7 @@ class Workbook:
             root = ElementTree.parse(part).getroot()
         if root.tag != f"{MAIN}worksheet":
             raise LabelError(f"{sheet.title} is not in the format openpyxl reads: {root.tag}")
+        cls._whole_texts(root, "is")
         unsaved = []
         reached = 0                               # the last row so far, empty or not
         for line in root.iter(f"{MAIN}row"):

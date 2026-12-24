@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import openpyxl
 import openpyxl.chart
 import pytest
+from openpyxl.xml.constants import SHARED_STRINGS, SHEET_MAIN_NS
 
 from scripts import verify
 from src.checks.compare import compare_keyed
@@ -186,6 +187,90 @@ def test_empty_text_is_not_blank(make):
                               '<c r="J7" t="inlineStr"><is><t></t></is></c>')
     assert typed(melt(path))[VALUE] == ("text", "")
     assert (factor(path)["value"], factor(path)["cell_state"]) == (None, None)
+
+
+def in_shared_strings(path, text, xml="<t>{}</t>"):
+    """Store the first factor's unit the way Excel does: in a table the cell points at."""
+    synthetic.set_cell(path, FACTORS_XML, "H7", '<c r="H7" t="s"><v>0</v></c>')
+    synthetic.substitute(path, "[Content_Types].xml", "</Types>",
+                         '<Override PartName="/xl/sharedStrings.xml" '
+                         f'ContentType="{SHARED_STRINGS}"/></Types>')
+    with zipfile.ZipFile(path, "a") as archive:
+        archive.writestr("xl/sharedStrings.xml",
+                         f'<sst xmlns="{SHEET_MAIN_NS}"><si>{xml.format(text)}</si></sst>')
+    return path
+
+
+def in_the_cell(path, text, xml="<t>{}</t>"):
+    return synthetic.set_cell(path, FACTORS_XML, "H7",
+                              f'<c r="H7" t="inlineStr"><is>{xml.format(text)}</is></c>')
+
+
+def as_a_result(path, text):
+    return synthetic.set_cell(path, FACTORS_XML, "H7",
+                              f'<c r="H7" t="str"><f>A1</f><v>{text}</v></c>')
+
+
+@pytest.mark.parametrize("stored, meant", [
+    ("tonnes_x000D_", "tonnes\r"),
+    ("a_x000d__x000A_b", "a\r\nb"),
+    ("_x0009_", "\t"),
+    ("_xD83D__xDE00_", "\U0001F600"),                # two codes, one character
+    ("a_x12_b_x000G_", "a_x12_b_x000G_"),            # not codes: four hex digits make one
+])
+@pytest.mark.parametrize("store", [in_shared_strings, in_the_cell, as_a_result])
+def test_a_character_stored_as_a_code_is_read_as_the_character(make, store, stored, meant):
+    """An xlsx file writes a carriage return as `_x000D_`, and openpyxl hands over the code."""
+    path = store(make(), stored)
+    assert typed(melt(path))[FACTORS, 7, "H"] == ("text", meant)
+    assert factor(path)["uom"] == meant
+    assert Workbook(path).factors()["1_100_1000_15_1"].uom == meant
+    bronze_agrees(path)
+
+
+@pytest.mark.parametrize("store", [in_the_cell, as_a_result])
+def test_text_that_only_looks_like_a_code_is_kept(make, store):
+    """The file writes its first `_` as `_x005F_`, so that it is not taken for a code."""
+    path = store(make(), "a_x005F_x000D_")
+    assert factor(path)["uom"] == "a_x000D_"
+    assert Workbook(path).factors()["1_100_1000_15_1"].uom == "a_x000D_"
+
+
+@pytest.mark.parametrize("store, text, xml, why", [
+    (in_shared_strings, "a_x005F_x000D_", "<t>{}</t>", "x005F_"),
+    (in_shared_strings, "a_x005F&#95;x000D_", "<t>{}</t>", "x005F_"),
+    (in_shared_strings, "_x000D_", "<r><t>a_x00</t></r><r><t>5F{}</t></r>", "x005F_|in pieces"),
+    (in_shared_strings, "0D_b", "<r><t>a_x00</t></r><r><t>{}</t></r>", "in pieces"),
+    (in_shared_strings, "a_x005F_x000D_", '<x:t xmlns:x="urn:x">{}</x:t>', "x005F_"),
+    (in_the_cell, "0D_b", "<r><t>a_x00</t></r><r><t>{}</t></r>", "in pieces"),
+], ids=["dropped mark", "mark written another way", "mark in two runs", "shared runs",
+        "mark in another namespace", "cell runs"])
+def test_text_that_would_wrongly_become_a_code_is_refused_by_both_readers(
+        make, store, text, xml, why):
+    """In shared text openpyxl drops the `x005F_`, and it joins runs that each stand alone."""
+    path = store(make(), text, xml)
+    with pytest.raises(parsing.SourceError, match=why):
+        melt(path)
+    with pytest.raises(LabelError, match=why):
+        Workbook(path)
+
+
+@pytest.mark.parametrize("store", [in_shared_strings, in_the_cell])
+def test_half_a_character_is_refused_by_both_readers(make, store):
+    path = store(make(), "a_xD83D_")
+    with pytest.raises(UnicodeDecodeError):
+        melt(path)
+    with pytest.raises(UnicodeDecodeError):
+        Workbook(path)
+
+
+@pytest.mark.parametrize("store", [in_shared_strings, in_the_cell])
+def test_codes_in_text_with_several_runs_are_read(make, store):
+    """Text over a word, as in `rPh`, is a reading guide and not part of the cell."""
+    path = store(make(), "ton_x000D_", "<r><t>{}</t></r><r><t>nes</t></r>"
+                                       '<rPh sb="0" eb="1"><t>_x005F_</t></rPh>')
+    assert factor(path)["uom"] == "ton\rnes"
+    assert Workbook(path).factors()["1_100_1000_15_1"].uom == "ton\rnes"
 
 
 def test_dates_melt_without_a_time_zone(make):
