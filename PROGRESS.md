@@ -500,3 +500,29 @@ live 0 in each; types and file names the same.
 
 PLAN.md: no tick changed. The five ticked outcomes that need the sign-in, last passed on 2026-12-02, passed
 again today.
+
+## 2026-12-24 — claude, lead session: empty text or an Excel error is not an ID or a unit
+
+**A factor row whose ID or unit was empty text, only white space, or an Excel error such as `#N/A` reached
+silver as if it were filled in.** The three rules asked only whether the cell was null, and for the ID the
+independent check made the same mistake and agreed. Such a row now goes to quarantine under the rule for that
+column (`id_present`, `uom_present` or `ghg_unit_present`), and the independent check refuses the ID too.
+Neither release has such a cell, so today's tables do not change. On branch `fix/empty-id-or-unit`, from
+`dev`; it does not need PR 9.
+
+Built by the lead on Opus 5.6 and reviewed by a fresh Opus helper, which found nothing to block it. Its three
+small points were taken: the checker now also knows `#GETTING_DATA`, and two docstrings were corrected. Those
+edits were tested but not reviewed again. The helper also read both real files with the old and new code:
+8,740 rows each, none quarantined.
+
+Evidence: the new tests on `dev`'s code (`b38e3cd`): 37 failed, 2 passed (the 2 are a null and an older test the filter also picked).
+Evidence: the same tests on the fix: 39 passed.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip`: exit 0, `334 passed`, local Spark included.
+Evidence: `python scripts/local_pipeline.py synthetic`: exit 0, `PASSED synthetic`.
+Evidence: `python scripts/local_pipeline.py real`: exit 0, `PASSED real`; 76,124 and 76,130 cells,
+8,740 factors per release, 0 missing, extra or differing, 0 rows quarantined
+
+Not done: nothing ran on Databricks. White space rarer than spaces, tabs, line breaks and no-break spaces,
+such as an em space, still counts as text in the rules. An error in a description column still passes, as no
+rule covers those. Merging this makes `bronze-counts` fail until the new `parsing.py` is uploaded and the
+pipeline has run twice more.

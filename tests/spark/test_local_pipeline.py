@@ -16,6 +16,7 @@ pytest.importorskip("pyspark", reason="needs pyspark and Java; CI's spark job ha
 
 from scripts import local_pipeline, verify                    # noqa: E402
 from src.checks.compare import Mismatch                       # noqa: E402
+from src.pipeline import parsing                              # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -136,6 +137,19 @@ def test_a_table_declared_as_a_view_is_refused(ran, monkeypatch, tmp_path, name)
     monkeypatch.setattr(sys, "path", sys.path[:])
     with pytest.raises(verify.CheckFailed, match=f"ledger.py makes .*'view', '{name}'.*expected"):
         local_pipeline.LocalPipeline(ran[0].spark, tmp_path)
+
+
+@pytest.mark.parametrize("text", [None, "", "  ", " \t\r\n\u00a0", "#N/A", " #REF! "],
+                         ids=repr)
+def test_spark_reads_the_present_rules_as_false_for_no_text(ran, text):
+    """The other rule tests use sqlite. It must be false, not null, or the row would vanish."""
+    pipeline, _ = ran
+    columns = "id STRING, cell_state STRING, uom STRING, ghg_unit STRING"
+    row = pipeline.spark.createDataFrame([(text, "number", text, text)], columns)
+    got = row.selectExpr(*[f"{rule} AS {name}" for name, rule in parsing.RULES.items()])
+    assert got.collect()[0].asDict() == {
+        "id_present": False, "value_is_number_or_blank": True,
+        "uom_present": False, "ghg_unit_present": False}
 
 
 def test_only_the_listed_substitutions_are_made():

@@ -38,6 +38,19 @@ def test_each_rule_catches_its_own_field_and_there_are_no_others():
     assert set(parsing.RULES) == set(fields)
 
 
+@pytest.mark.parametrize("text", ["", "  ", "\t", "\r\n", "\u00a0", " \n\u00a0\t", "#NULL!",
+                                  "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A",
+                                  "#GETTING_DATA", " #N/A "], ids=repr)
+def test_empty_text_or_an_error_is_not_an_id_or_unit(text):
+    """Excel leaves an empty text behind when a formula's empty result is pasted as a value."""
+    good = {"id": "a", "cell_state": "number", "uom": "kWh", "ghg_unit": "kg CO2e"}
+    fields = {"id_present": "id", "uom_present": "uom", "ghg_unit_present": "ghg_unit"}
+    assert {name: broken_rules({**good, field: text}) for name, field in fields.items()} == {
+        name: [name] for name in fields}
+    for kept in (" kWh ", "N/A", "#1", "0"):      # odd, but the publisher's own words
+        assert broken_rules({**good, **dict.fromkeys(fields.values(), kept)}) == []
+
+
 def test_expectations_builders_agree_on_the_fixture():
     import json
 
