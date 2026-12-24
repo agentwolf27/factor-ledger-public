@@ -7,6 +7,7 @@ only when its VERIFY passes.
 
 | # | Task | Owner | VERIFY |
 |---|---|---|---|
+| 2.18 | Compare a number or TRUE/FALSE in a description column as the text silver stores, so the silver check stops failing on a correct table. Neither release has one. Built and reviewed on `fix/number-in-description`; waits for its PR | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
 
 ## Queued
 

@@ -17,7 +17,7 @@ import openpyxl.chart
 import pytest
 
 from scripts import verify
-from src.checks.compare import compare_keyed
+from src.checks.compare import Mismatch, compare_keyed
 from src.checks.oracle import BadRow, LabelError, Workbook, sha256_of
 from src.pipeline import parsing
 from tests.pipeline import synthetic
@@ -89,14 +89,49 @@ def test_melt_agrees_with_the_oracle(make):
 ], ids=["as published", "moved down and reordered", "no END row"])
 def test_silver_agrees_with_the_oracle(make, layout):
     path = make(synthetic.cells(**layout))
-    sha = sha256_of(path)
     parsed = parsing.parse_release(melt(path))
     assert [p["id"] for p in parsed] == [row[0] for row in synthetic.ROWS]
     assert [p["value"] for p in parsed] == [row[-1] for row in synthetic.ROWS]
     assert [p["cell_state"] for p in parsed] == ["number", "number", "blank", "number"]
+    silver_agrees(path, parsed)
+
+
+def silver_agrees(path, parsed):
+    sha = sha256_of(path)
     verify.COMPARISONS["silver-provenance"](
         verify.silver_expected(SimpleNamespace(sha256=sha, release=2025010), Workbook(path, sha)),
         verify.silver_actual(sha, as_sql(parsed)))
+
+
+@pytest.mark.parametrize("value, text", [
+    (2025, "2025"), (5.5, "5.5"), (1e16, "1e+16"), (0, "0"), (True, "True"),
+    (dt.datetime(2025, 6, 1), "2025-06-01T00:00:00"),
+])
+def test_a_description_that_is_not_text_is_kept_as_text(make, value, text):
+    """Silver's column is text, so the check must expect text. It still names a wrong one."""
+    path = make({**synthetic.cells(), (FACTORS, 8, "E"): value})
+    parsed = parsing.parse_release(melt(path))
+    assert parsed[1]["level_3"] == text
+    silver_agrees(path, parsed)
+    for wrong in (None, "", text + "0"):
+        parsed[1]["level_3"] = wrong
+        with pytest.raises(Mismatch, match="1 differing"):
+            silver_agrees(path, parsed)
+
+
+@pytest.mark.parametrize("digits", ["1E+999", "-1E+999"])
+def test_a_description_beyond_float64_still_fails_the_silver_check(make, digits):
+    """Its digits are lost: silver would hold the text `inf`."""
+    path = synthetic.set_cell(make({**synthetic.cells(), (FACTORS, 8, "E"): 1}), FACTORS_XML, "E8",
+                              f'<c r="E8"><v>{digits}</v></c>')
+    with pytest.raises(Mismatch, match="'level_3'"):
+        silver_agrees(path, parsing.parse_release(melt(path)))
+
+
+def test_a_unit_that_is_a_number_still_fails_the_silver_check(make):
+    path = make({**synthetic.cells(), (FACTORS, 8, "H"): 5})
+    with pytest.raises(Mismatch, match="'uom'"):
+        silver_agrees(path, parsing.parse_release(melt(path)))
 
 
 def test_the_same_bytes_melt_the_same_twice(make):

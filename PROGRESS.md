@@ -500,3 +500,25 @@ live 0 in each; types and file names the same.
 
 PLAN.md: no tick changed. The five ticked outcomes that need the sign-in, last passed on 2026-12-02, passed
 again today.
+
+## 2026-12-24 — claude, lead session: a number in a description column no longer fails the silver check
+
+**A false alarm: if a description cell (Scope, Level 1 to 4, Column Text) held a number or TRUE/FALSE, silver
+stored it correctly as text, but `silver-provenance` expected the number itself and failed.** The check now
+expects the text. Units and IDs are compared as strictly as before, and a wrong description still fails.
+So does a number too large for a float, such as `1E+999`: its digits are lost, and silver holds `inf`.
+Neither release has such a cell. Only `scripts/verify.py` changed, not the pipeline. On branch
+`fix/number-in-description`, from `dev`; it does not need PR 9.
+
+Built by the lead on Opus 5.6. The first Opus review found no fault. A second, of all four open fixes
+together, found that the first version let `inf` through; that was fixed and every test run again.
+
+Evidence: the new tests on `dev`'s code (`b38e3cd`): 5 failed, 4 passed (two that must fail either way, a date, and the unit test).
+Evidence: the same tests on the fix: 9 passed.
+Evidence: `python -m pytest --runxfail -p tests.verify.no_skip`: exit 0, `305 passed`, local Spark included.
+Evidence: `python scripts/local_pipeline.py synthetic`: exit 0, `PASSED synthetic`.
+Evidence: `python scripts/local_pipeline.py real`: exit 0, `PASSED real`; 76,124 and 76,130 cells,
+8,740 factors per release, 0 missing, extra or differing, 0 rows quarantined.
+
+Not done: nothing ran on Databricks. Merging this makes `bronze-counts` fail until the pipeline has run twice
+more, because that check counts any commit to code.
