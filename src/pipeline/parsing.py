@@ -40,13 +40,29 @@ TEXT_COLUMNS = {
     "GHG/Unit": "ghg_unit",
 }
 
+# What Excel saves in a cell whose formula failed. Bronze holds it as text, as openpyxl gives it.
+EXCEL_ERRORS = ("#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA")
+
+
+def _is_filled(column: str) -> str:
+    """SQL: the cell holds more than spaces, tabs, line breaks, no-break spaces or an Excel error.
+
+    SQL's own trim takes off spaces only. Rarer white space, such as an em space, still counts
+    as text.
+    """
+    text = f"coalesce({column}, '')"
+    for code in (9, 10, 13, 160):
+        text = f"replace({text}, char({code}), ' ')"
+    return f"trim({text}) NOT IN {('', *EXCEL_ERRORS)}"
+
+
 # rule name -> SQL condition a good row meets. Null-safe: a condition that came out null would be
 # neither kept nor quarantined, and the row would vanish.
 RULES = {
-    "id_present": "id IS NOT NULL",
+    "id_present": _is_filled("id"),
     "value_is_number_or_blank": "coalesce(cell_state, '') IN ('number', 'blank')",
-    "uom_present": "uom IS NOT NULL",
-    "ghg_unit_present": "ghg_unit IS NOT NULL",
+    "uom_present": _is_filled("uom"),
+    "ghg_unit_present": _is_filled("ghg_unit"),
 }
 
 

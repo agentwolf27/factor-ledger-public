@@ -18,6 +18,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 import openpyxl
+from openpyxl.cell.cell import ERROR_CODES
 
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"     # the sheet XML's tags
 FACTORS_SHEET = "Factors by Category"
@@ -255,7 +256,7 @@ class Workbook:
             if values == ["END"]:
                 continue
             key = cells.get((r, cols["ID"]))
-            if key is None:
+            if key is None or str(key).strip() in ("", "#GETTING_DATA", *ERROR_CODES):
                 raise BadRow(f"row {r} has no ID but holds {values}")
             state, number = value_state(cells.get((r, self.value_column)))
             out[str(key)] = Factor(

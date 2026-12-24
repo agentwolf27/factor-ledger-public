@@ -7,6 +7,7 @@ only when its VERIFY passes.
 
 | # | Task | Owner | VERIFY |
 |---|---|---|---|
+| 2.16 | Quarantine a row whose ID or unit is empty text, white space or an Excel error such as `#N/A`, which used to reach silver as if filled in. Neither release has one. Built and reviewed on `fix/empty-id-or-unit`; waits for its PR | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline tests/spark` |
 
 ## Queued
 

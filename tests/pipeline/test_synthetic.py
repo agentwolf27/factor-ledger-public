@@ -617,6 +617,31 @@ def test_a_middle_row_with_no_id_is_refused_by_the_oracle(make):
         Workbook(path).factors()
 
 
+def unfilled(path, column, text):
+    """Row 8's cell holding no real text: an empty or blank text, or an error."""
+    cell = f'<c r="{column}8" t="inlineStr"><is><t xml:space="preserve">{text}</t></is></c>'
+    if text.startswith("#"):
+        cell = f'<c r="{column}8" t="e"><v>{text}</v></c>'
+    return synthetic.set_cell(path, FACTORS_XML, f"{column}8", cell)
+
+
+@pytest.mark.parametrize("text", ["", "  ", "#N/A", "#REF!"])
+@pytest.mark.parametrize("column, rule", [("A", "id_present"), ("H", "uom_present"),
+                                          ("I", "ghg_unit_present")])
+def test_a_row_whose_id_or_unit_is_empty_text_or_an_error_is_quarantined(make, column, rule, text):
+    """Bronze keeps what the cell holds, as text. It names no factor or unit, so silver may not."""
+    cells = melt(unfilled(make(), column, text))
+    assert typed(cells)[FACTORS, 8, column] == ("text", text)
+    assert [(p["row"], broken_rules(p)) for p in parsing.parse_release(cells)] == [
+        (7, []), (8, [rule]), (9, []), (10, [])]
+
+
+@pytest.mark.parametrize("text", ["", "  ", "#N/A", "#REF!", "#GETTING_DATA"])
+def test_the_oracle_does_not_take_empty_text_or_an_error_for_an_id(make, text):
+    with pytest.raises(BadRow, match="row 8 has no ID"):
+        Workbook(unfilled(make(), "A", text)).factors()
+
+
 @pytest.mark.parametrize("column", ["A", "B", "J"])
 def test_the_end_marker_is_not_a_factor(make, column):
     path = make({**synthetic.cells(end=False), (FACTORS, 12, column): "END"})
