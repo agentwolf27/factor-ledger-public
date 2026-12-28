@@ -226,7 +226,7 @@ class Workbook:
 
     def release(self) -> int:
         year, version = self._labelled("Year:"), self._labelled("Version:")
-        if int(year) != self.header_year:
+        if year != self.header_year:
             raise LabelError(
                 f"{self.path.name}: `Year:` says {year!r} but the value column header says "
                 f"{self.header_year}"
