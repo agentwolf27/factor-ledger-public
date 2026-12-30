@@ -500,3 +500,44 @@ live 0 in each; types and file names the same.
 
 PLAN.md: no tick changed. The five ticked outcomes that need the sign-in, last passed on 2026-12-02, passed
 again today.
+
+## 2026-12-27 — claude, lead session: the independent checker no longer rounds a year down
+
+**If both `Year:` labels said `2025.5`, the checker dropped the .5 and accepted the file as 2025.** The frozen
+plan says the year must equal the one in the value header. The checker now compares the two directly, so it
+also refuses a year typed as text. The pipeline already refused both, so nothing wrong could have loaded.
+Both real files hold whole-number years equal to their headers, and still pass. On branch
+`fix/checker-part-year`, from `dev`; it does not need PRs 9 to 12.
+
+Built by the lead on Opus 5.6. A fresh Opus reviewer found no fault in the change. It ran a small script on the
+year values and the real files' labels, and read the new test without running it.
+
+Evidence: `python -m pytest -q -p no:cacheprovider tests/pipeline/test_synthetic.py`, new test without the fix:
+`3 failed, 181 passed`, all three failures in the new test.
+Evidence: the same command with the fix: `184 passed`.
+
+**Known limits, all older than this change:** the checker still accepts a version typed as text (`1_0` counts as
+10), and a value header whose year is written `02025` or has extra words before it. The reviewer found these;
+by its reading the pipeline refuses each one. The checker accepts a year stored as `2025.0` and the pipeline refuses it.
+
+Not done: the full test suite, the local Spark tests and `scripts/local_pipeline.py`, as the Mac was at 4%
+battery and the local Spark environment is gone. Nothing ran on Databricks.
+
+## 2026-12-30 — claude, lead session: the year fix passes every local test, on `dev` and with PRs 9 to 12
+
+**The fix from 2026-12-27 now passes the full suite and both local Spark runs.** That covers what its entry listed
+as not done. Tested twice: alone on the latest `dev` (`b38e3cd` plus the fix, `eab5856`), and on top of the four
+open fixes (`aec9ea8`).
+
+**Corrects the 2026-12-27 entry:** its counts (`3 failed, 181 passed`, then `184 passed`) were measured on top of
+PRs 9 to 12, not on `dev`. The branch was moved onto `dev` on 2026-12-30. The code change is the same one that
+was reviewed: `git patch-id` gives the same id before and after.
+
+Ran with Python 3.13.5, pytest 9.1.1, pyspark 4.1.1 and Java 18. The Spark environment was rebuilt from packages
+already saved on the Mac, with downloads off. Run and logged by the lead on Opus 5.6.
+
+Evidence, alone on `dev`: `python -m pytest --runxfail -p tests.verify.no_skip -p no:cacheprovider -q`: `299 passed`.
+Evidence, alone on `dev`: `python scripts/local_pipeline.py synthetic`: `PASSED synthetic`; the same with `real`: `PASSED real`.
+Evidence, with PRs 9 to 12: the same three commands: `383 passed`, `PASSED synthetic`, `PASSED real`.
+
+Not done: nothing ran on Databricks, so `scripts/verify.py` was not run against the live tables.

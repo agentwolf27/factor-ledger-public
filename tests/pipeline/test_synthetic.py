@@ -731,6 +731,16 @@ def test_a_front_page_number_stored_as_text_is_refused(make, label, cells, text)
         parsing.parse_release(melt(path))
 
 
+@pytest.mark.parametrize("year", [2025.5, 2025.999, "2025"], ids=repr)
+def test_a_year_that_is_not_exactly_the_header_year_is_refused_by_both(make, year):
+    """Both labels agree and the header says 2025. Dropping the .5 would make it match."""
+    path = make({**synthetic.cells(), (FRONT, 5, "D"): year, (FRONT, 21, "B"): year})
+    with pytest.raises(parsing.SourceError, match="`Year:`"):
+        parsing.parse_release(melt(path))
+    with pytest.raises(LabelError, match="`Year:` says .* but the value column header says 2025"):
+        Workbook(path).release()
+
+
 @pytest.mark.parametrize("change, message", [
     (without_sheet(FACTORS), "expected `Front page`"),
     (without_sheet(FRONT), "expected `Front page`"),

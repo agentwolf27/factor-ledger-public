@@ -15,6 +15,7 @@ only when its VERIFY passes.
 | 2.8 | Decide PR 2: close it unmerged and keep its branch, as D5 replaced its design | Vishrut | Read on GitHub |
 | 2.12 | Decide what a factor ID that appears twice in one file should do: silver keeps both rows today and no rule catches it. Neither release has one | Vishrut | Its test is named when it is built |
 | 2.14 | Decide whether to run one full refresh. Bronze never re-reads a file it has taken in, so the spreadsheet reader now on `dev` has not yet read a file on Databricks. A full refresh empties the bronze table and reads both files again | Vishrut | Its evidence would be bronze's history showing a new version, then the bronze-counts check |
+| 2.23 | The independent checker refuses a front page whose year is not exactly the header's, such as `2025.5`; the pipeline already did. Built and reviewed on `fix/checker-part-year`; waits for its PR | claude | `python -m pytest --runxfail -p tests.verify.no_skip tests/pipeline/test_synthetic.py` |
 | 3.1 | Phase 3: argue and freeze part two (SCD Type 2, what changed, job, bundle) | Vishrut | A `PLAN FROZEN` line for part two |
 | 3.2 | Phase 3: the gold "what changed" table, 2,884 revised and 6 filled | unassigned | Its command is named when part two is frozen |
 | 4.1 | Phase 4: the four posts, every number from a VERIFY | Vishrut | Read by Vishrut |
