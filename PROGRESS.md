@@ -522,3 +522,22 @@ by its reading the pipeline refuses each one. The checker accepts a year stored 
 
 Not done: the full test suite, the local Spark tests and `scripts/local_pipeline.py`, as the Mac was at 4%
 battery and the local Spark environment is gone. Nothing ran on Databricks.
+
+## 2026-12-30 — claude, lead session: the year fix passes every local test, on `dev` and with PRs 9 to 12
+
+**The fix from 2026-12-27 now passes the full suite and both local Spark runs.** That covers what its entry listed
+as not done. Tested twice: alone on the latest `dev` (`b38e3cd` plus the fix, `eab5856`), and on top of the four
+open fixes (`aec9ea8`).
+
+**Corrects the 2026-12-27 entry:** its counts (`3 failed, 181 passed`, then `184 passed`) were measured on top of
+PRs 9 to 12, not on `dev`. The branch was moved onto `dev` on 2026-12-30. The code change is the same one that
+was reviewed: `git patch-id` gives the same id before and after.
+
+Ran with Python 3.13.5, pytest 9.1.1, pyspark 4.1.1 and Java 18. The Spark environment was rebuilt from packages
+already saved on the Mac, with downloads off. Run and logged by the lead on Opus 5.6.
+
+Evidence, alone on `dev`: `python -m pytest --runxfail -p tests.verify.no_skip -p no:cacheprovider -q`: `299 passed`.
+Evidence, alone on `dev`: `python scripts/local_pipeline.py synthetic`: `PASSED synthetic`; the same with `real`: `PASSED real`.
+Evidence, with PRs 9 to 12: the same three commands: `383 passed`, `PASSED synthetic`, `PASSED real`.
+
+Not done: nothing ran on Databricks, so `scripts/verify.py` was not run against the live tables.
